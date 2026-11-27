@@ -1,0 +1,1373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sandboxes for AI agents: an explorable explainer</title>
+<meta name="description" content="An interactive walk through Shawn’s essay on sandboxes for AI coding agents: seven designs, their trade-offs, and where to start.">
+<style>
+:root{
+  --paper:#EDF0EE; --surface:#F8FAF9; --sunk:#E1E6E4; --ink:#16222A; --muted:#536169; --line:#C6CFCD;
+  --sand:#C08F2C; --sand-ink:#7E5A0E; --sand-soft:#F2E5C3;
+  --steel:#2B6A89; --steel-soft:#D5E4EB;
+  --blast:#C2412A; --blast-soft:#F5DAD3;
+  --ok:#2B7754; --ok-soft:#D4EADD;
+  --header:rgba(237,240,238,.9);
+  --shadow:0 1px 0 rgba(22,34,42,.05),0 10px 26px -16px rgba(22,34,42,.35);
+  --serif:"Iowan Old Style","Charter","Bitstream Charter","Palatino Linotype","Book Antiqua",Georgia,serif;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --paper:#10181C; --surface:#172126; --sunk:#0B1215; --ink:#E2E8E6; --muted:#9AA9AF; --line:#2B3B42;
+    --sand:#DDAE4E; --sand-ink:#E9C37A; --sand-soft:#3A3020;
+    --steel:#76B4D3; --steel-soft:#1B3240;
+    --blast:#F07E63; --blast-soft:#43241D;
+    --ok:#66C698; --ok-soft:#163427;
+    --header:rgba(16,24,28,.88);
+    --shadow:0 1px 0 rgba(0,0,0,.3),0 12px 30px -16px rgba(0,0,0,.8);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --paper:#10181C; --surface:#172126; --sunk:#0B1215; --ink:#E2E8E6; --muted:#9AA9AF; --line:#2B3B42;
+  --sand:#DDAE4E; --sand-ink:#E9C37A; --sand-soft:#3A3020;
+  --steel:#76B4D3; --steel-soft:#1B3240;
+  --blast:#F07E63; --blast-soft:#43241D;
+  --ok:#66C698; --ok-soft:#163427;
+  --header:rgba(16,24,28,.88);
+  --shadow:0 1px 0 rgba(0,0,0,.3),0 12px 30px -16px rgba(0,0,0,.8);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:inherit}
+html{scroll-padding-top:calc(env(safe-area-inset-top,0px) + 64px);scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.6 var(--sans);text-rendering:optimizeLegibility}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--header);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+img,svg{max-width:100%}
+a{color:var(--steel);text-underline-offset:.18em}
+a:hover{text-decoration-thickness:2px}
+:focus-visible{outline:3px solid var(--sand);outline-offset:2px;border-radius:4px}
+button{font:inherit;color:inherit}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:12px;top:-60px;background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:8px;z-index:20}
+.skip:focus{top:calc(env(safe-area-inset-top,0px) + 8px)}
+
+/* header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--header);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:14px;height:54px}
+.brand{font-family:var(--serif);font-weight:600;font-size:1.02rem;white-space:nowrap;color:var(--ink);text-decoration:none;display:flex;align-items:center;gap:8px}
+.brand svg{flex:none}
+.nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1;mask-image:linear-gradient(90deg,#000 88%,transparent)}
+.nav::-webkit-scrollbar{display:none}
+.nav a{color:var(--muted);text-decoration:none;font-size:.88rem;padding:6px 10px;border-radius:999px;white-space:nowrap}
+.nav a:hover,.nav a[aria-current="true"]{color:var(--ink);background:var(--sunk)}
+.theme-btn{flex:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:.82rem;cursor:pointer}
+@media (max-width:640px){.brand span{display:none}.top .wrap{gap:8px}}
+
+/* type */
+h1,h2,h3{font-family:var(--serif);font-weight:600;letter-spacing:-.01em;line-height:1.12;margin:0}
+h1{font-size:clamp(2.3rem,6.4vw,4.4rem);max-width:15ch;letter-spacing:-.02em}
+h2{font-size:clamp(1.75rem,4vw,2.6rem);max-width:26ch}
+h3{font-size:1.35rem}
+h4{font-size:.92rem;margin:18px 0 6px;font-weight:650;color:var(--ink)}
+p{margin:0 0 1em}
+.lead{color:var(--muted);font-size:1.12rem;max-width:62ch;margin-top:14px}
+.kicker{color:var(--sand-ink);font-weight:600;font-size:.95rem;margin-bottom:10px}
+code,.mono{font-family:var(--mono);font-size:.86em}
+
+section.block{padding:76px 0 64px;border-top:1px solid var(--line)}
+.sec-head{margin-bottom:30px}
+
+/* hero */
+.wrap.hero{padding-top:56px;padding-bottom:40px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center}
+.hero p.lead{font-size:1.18rem}
+.claims{display:grid;gap:10px;margin-top:26px;max-width:460px}
+.claim{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font-size:.95rem}
+.claim .who{font-weight:650;flex:none;min-width:6.4em;white-space:nowrap;color:var(--muted)}
+.claim.bad{border-style:dashed}
+.claim.good{border-color:var(--ok);background:var(--ok-soft)}
+@media (max-width:860px){.hero-grid{grid-template-columns:1fr}}
+
+/* anatomy */
+.anat{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;box-shadow:var(--shadow)}
+.anat svg{display:block;width:100%;height:auto}
+.anat text{font-family:var(--sans);fill:var(--ink)}
+.anat .t-s{font-size:11px;fill:var(--muted)}
+.anat [data-part]{transition:opacity .25s}
+.anat [data-part].dim{opacity:.3}
+.anat [data-part]{cursor:pointer}
+.part-btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.part-out{margin-top:12px;min-height:5.6em;font-size:.95rem}
+.part-out strong{font-family:var(--serif);font-size:1.08rem}
+.blast-def{margin-top:34px;display:grid;grid-template-columns:auto 1fr;gap:18px;align-items:start;max-width:760px;border-left:4px solid var(--blast);padding:4px 0 4px 18px}
+.blast-def p{margin:0 0 .5em}
+.blast-def .term{font-family:var(--serif);font-size:1.3rem;font-weight:600}
+
+/* generic controls */
+.chip,.seg button,.btn{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-size:.9rem;cursor:pointer;transition:background .2s,border-color .2s,color .2s;min-height:36px}
+.chip:hover,.btn:hover,.seg button:hover{border-color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:var(--sunk);gap:2px}
+.seg button{border:0;background:transparent;padding:6px 14px}
+.seg button[aria-pressed="true"],.seg button[aria-selected="true"]{background:var(--surface);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.switch{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.93rem;padding:4px 0}
+.switch input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:999px;background:var(--line);position:relative;cursor:pointer;flex:none;transition:background .2s;margin:0}
+.switch input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--surface);transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.switch input:checked{background:var(--ok)}
+.switch input:checked::after{transform:translateX(16px)}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:20px}
+.note{font-size:.85rem;color:var(--muted)}
+
+/* explorer */
+.goal-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-bottom:16px}
+.goal-msg{font-size:.93rem;color:var(--muted);min-height:1.5em;margin:0}
+.explorer{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:28px;align-items:start}
+.explorer.anat-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+@media (max-width:880px){.explorer,.explorer.anat-grid{grid-template-columns:1fr}}
+.view-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap}
+.tri-wrap{position:relative}
+#tri{display:block;width:100%;height:auto;overflow:visible}
+#tri .tri-fill{fill:var(--sand-soft)}
+#tri .grain{fill:var(--sand);opacity:.35}
+#tri .edge{stroke:var(--sand);stroke-width:2;transition:stroke-width .3s,stroke .3s}
+#tri .edge.on{stroke:var(--ink);stroke-width:5}
+#tri .corner{font-family:var(--serif);font-size:16px;font-weight:600;fill:var(--ink)}
+#tri .corner-s{font-size:11px;fill:var(--muted);font-family:var(--sans)}
+#tri .node{cursor:pointer;transition:opacity .3s}
+#tri .node-c{fill:var(--surface);stroke:var(--ink);stroke-width:1.6;transition:fill .2s,r .2s}
+#tri .node-l[y="33"]{text-anchor:middle}
+#tri .node-n{font-size:13px;font-weight:700;text-anchor:middle;fill:var(--ink);font-family:var(--sans);pointer-events:none}
+#tri .node-l{font-size:12.5px;fill:var(--ink);font-family:var(--sans);font-weight:550;paint-order:stroke;stroke:var(--sand-soft);stroke-width:4px;stroke-linejoin:round;pointer-events:none}
+#tri .node:hover .node-c{fill:var(--sunk)}
+#tri .node.sel .node-c{fill:var(--ink)}
+#tri .node.sel .node-n{fill:var(--paper)}
+#tri .node.dim{opacity:.28}
+#tri .node.fit .node-c{stroke:var(--ok);stroke-width:3.5}
+#tri .node:focus{outline:none}
+#tri .node:focus-visible .node-c{stroke:var(--sand);stroke-width:4}
+#tri .halo{fill:none;stroke:var(--ink);stroke-width:1.2;stroke-dasharray:3 3;opacity:0;transition:opacity .25s}
+#tri .node.sel .halo{opacity:1}
+.detail{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow)}
+.d-head{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.d-num{flex:none;width:44px;height:44px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-weight:700;font-size:1.15rem}
+.d-tag{margin:3px 0 0;color:var(--muted);font-size:.93rem}
+.detail ul{margin:0;padding-left:1.1em}
+.detail li{margin:.2em 0}
+.scores{display:grid;gap:7px;margin:14px 0 4px}
+.bar{display:grid;grid-template-columns:7.2em 1fr 2.2em;gap:10px;align-items:center;font-size:.88rem}
+.bar .track{height:9px;background:var(--sunk);border-radius:999px;overflow:hidden}
+.bar .fill{height:100%;background:var(--steel);border-radius:999px;transition:width .45s cubic-bezier(.2,.8,.2,1)}
+.bar .v{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.blast-box{display:grid;grid-template-columns:92px 1fr;gap:16px;align-items:center;margin:16px 0;padding:14px;border-radius:12px;background:var(--blast-soft)}
+.blast-box p{margin:0;font-size:.93rem}
+.blast-box .bk{font-weight:650;margin-bottom:3px}
+.blast-box svg{width:92px;height:92px;display:block}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:16px;font-size:.93rem}
+@media (max-width:480px){.pc{grid-template-columns:1fr}}
+.pros li::marker{content:"+ ";color:var(--ok);font-weight:700}
+.cons li::marker{content:"– ";color:var(--blast);font-weight:700}
+.ex{font-size:.93rem}
+.d-nav{display:flex;justify-content:space-between;margin-top:18px;gap:8px}
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;min-width:560px;font-size:.92rem}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+th{font-weight:600;background:var(--sunk);white-space:nowrap}
+th button{border:0;background:none;padding:2px 0;cursor:pointer;font-weight:600;display:inline-flex;gap:4px;align-items:center}
+th button .arr{opacity:.35;font-size:.8em}
+th[aria-sort="ascending"] .arr,th[aria-sort="descending"] .arr{opacity:1}
+tbody tr{cursor:pointer;transition:background .15s}
+tbody tr:hover{background:var(--sunk)}
+tbody tr.sel{background:var(--sand-soft)}
+td .rowbtn{border:0;background:none;padding:0;font-weight:600;cursor:pointer;text-align:left}
+.mini{display:flex;align-items:center;gap:8px}
+.mini .track{width:60px;height:7px;background:var(--sunk);border-radius:999px;overflow:hidden;flex:none}
+.mini .fill{height:100%;background:var(--steel)}
+.mini.b .fill{background:var(--blast)}
+.mini span{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85rem}
+
+/* quiz */
+.quiz{margin-top:44px;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:880px){.quiz{grid-template-columns:1fr}}
+.quiz fieldset{border:0;padding:0;margin:0 0 18px}
+.quiz legend{font-weight:600;margin-bottom:8px;padding:0}
+.opts{display:flex;flex-wrap:wrap;gap:6px}
+.opts label{position:relative}
+.opts input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.opts span{display:inline-block;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 14px;font-size:.9rem;transition:all .2s}
+.opts input:checked+span{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.opts input:focus-visible+span{outline:3px solid var(--sand);outline-offset:2px}
+.rec{border:2px dashed var(--line);border-radius:18px;padding:22px;min-height:180px}
+.rec.ready{border-style:solid;border-color:var(--ok);background:var(--ok-soft)}
+.rec h3{margin-bottom:6px}
+.rec ul{padding-left:1.1em;margin:8px 0 14px}
+
+/* pets */
+.pets{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media (max-width:720px){.pets{grid-template-columns:1fr}}
+.pen{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column}
+.pen h3{font-size:1.2rem}
+.pen .sub{color:var(--muted);font-size:.9rem;margin:2px 0 14px}
+.stage{height:132px;border-radius:12px;background:var(--sunk);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.machine{width:150px;border:2px solid var(--ink);border-radius:12px;background:var(--surface);padding:10px 12px;transition:transform .6s cubic-bezier(.3,.7,.2,1),opacity .6s,border-color .3s,background .3s;position:absolute}
+.machine .mname{font-family:var(--mono);font-size:.8rem;font-weight:600}
+.machine .lights{display:flex;gap:5px;margin:8px 0}
+.machine .lights i{width:18px;height:6px;border-radius:3px;background:var(--ok);transition:background .3s}
+.machine .stat{font-size:.78rem;color:var(--muted)}
+.machine.sick{border-color:var(--blast);background:var(--blast-soft);animation:wob .5s ease-in-out 2}
+.machine.sick .lights i{background:var(--blast)}
+.machine.sick .lights i:nth-child(2){background:var(--sand)}
+.machine.nurse{border-color:var(--sand)}
+.machine.nurse .lights i{background:var(--sand)}
+.machine.gone{transform:translateY(120px) rotate(8deg);opacity:0}
+.machine.incoming{transform:translateX(220px);opacity:0}
+@keyframes wob{25%{transform:rotate(-3deg)}75%{transform:rotate(3deg)}}
+.tag-pet{position:absolute;top:8px;left:10px;font-size:.75rem;color:var(--muted)}
+.clock{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 6px;font-size:.88rem;color:var(--muted)}
+.clock b{font-size:1.5rem;color:var(--ink);font-variant-numeric:tabular-nums;font-family:var(--serif)}
+.log{list-style:none;margin:0;padding:0;font-size:.86rem;min-height:9.5em;border-top:1px solid var(--line)}
+.log li{padding:5px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;animation:fadein .35s}
+.log li .t{font-family:var(--mono);color:var(--muted);flex:none;width:3.6em;font-size:.82rem}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.pets-ctl{display:flex;gap:10px;margin:20px 0 0;flex-wrap:wrap;align-items:center}
+.moral{margin-top:18px;font-family:var(--serif);font-size:1.25rem;max-width:40ch}
+
+/* tabs */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;margin-bottom:24px}
+.tabs::-webkit-scrollbar{display:none}
+.tabs [role="tab"]{border:0;background:none;padding:10px 14px;font-size:.95rem;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs [role="tab"][aria-selected="true"]{color:var(--ink);border-bottom-color:var(--sand);font-weight:600}
+.tabpanel{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:28px;align-items:start}
+.tabpanel[hidden]{display:none}
+@media (max-width:860px){.tabpanel{grid-template-columns:1fr}}
+.tabpanel h3{margin-bottom:10px}
+.tabpanel .copy p{max-width:56ch}
+.vizbox{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.vizbox svg{display:block;width:100%;height:auto}
+.vizbox text{font-family:var(--sans);fill:var(--ink)}
+.meter{margin:14px 0 6px}
+.meter .mtrack{position:relative;height:16px;background:var(--sunk);border-radius:999px;overflow:visible}
+.meter .mfill{height:100%;border-radius:999px;background:var(--ok);transition:width .5s cubic-bezier(.2,.8,.2,1),background .3s;max-width:100%}
+.meter .mfill.over{background:var(--blast)}
+.meter .cap{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--ink)}
+.meter .cap span{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:.72rem;white-space:nowrap;color:var(--muted)}
+.meter-msg{font-size:.92rem;margin:12px 0 0;min-height:1.6em}
+.meter-msg.bad{color:var(--blast)}
+.meter-msg.good{color:var(--ok)}
+.g-node rect{stroke-width:1.4}
+.g-node.svc rect{fill:var(--surface);stroke:var(--ink)}
+.g-node.db rect{fill:var(--steel-soft);stroke:var(--steel)}
+.g-node.queue rect{fill:var(--sand-soft);stroke:var(--sand)}
+.g-node.fake rect{fill:var(--surface);stroke:var(--muted);stroke-dasharray:3 2}
+.g-node.heavy rect{fill:var(--blast-soft);stroke:var(--blast)}
+.g-node.stub rect{fill:var(--surface);stroke:var(--muted);stroke-dasharray:3 2}
+.g-node text{font-size:10.5px;text-anchor:middle}
+.g-node.new{animation:pop .5s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.g-edge{fill:none;stroke:var(--line);stroke-width:1.3}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.8rem;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:12px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;border:1.4px solid}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.facts div{background:var(--sunk);border-radius:10px;padding:8px 10px;font-size:.82rem;color:var(--muted)}
+.facts b{display:block;color:var(--ink);font-size:.95rem}
+@media (max-width:420px){.facts{grid-template-columns:1fr 1fr}}
+.sbx{fill:var(--sand-soft);stroke:var(--sand);stroke-width:2}
+.repo{stroke-width:1.5}
+.repo.edit{fill:var(--surface);stroke:var(--ink)}
+.repo.img{fill:var(--sunk);stroke:var(--muted);stroke-dasharray:4 3}
+.t-s{font-size:11px;fill:var(--muted)!important}
+.t-m{font-family:var(--mono)!important;font-size:10.5px}
+.t-b{font-weight:650}
+.range{width:100%;accent-color:var(--sand)}
+.out-big{font-family:var(--serif);font-size:1.6rem;font-weight:600;line-height:1.2}
+.kv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.kv div{font-size:.82rem;color:var(--muted)}
+.kv b{display:block;font-size:1.15rem;color:var(--ink);font-variant-numeric:tabular-nums}
+@media (max-width:420px){.kv{grid-template-columns:1fr 1fr}}
+.lbl{display:flex;justify-content:space-between;font-size:.9rem;margin:10px 0 4px}
+.lbl output{font-weight:650;font-variant-numeric:tabular-nums}
+
+/* useful */
+.useful{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:20px}
+.ucard{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px}
+.ucard.data{grid-column:span 12}
+.ucard.access{grid-column:span 5}
+.ucard.receipts{grid-column:span 7}
+@media (max-width:900px){.ucard.access,.ucard.receipts{grid-column:span 12}}
+.ucard h3{margin-bottom:6px}
+.ucard .sub{color:var(--muted);font-size:.95rem;margin-bottom:16px;max-width:60ch}
+.data-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+@media (max-width:820px){.data-grid{grid-template-columns:1fr}}
+.data-grid h4{margin-top:0}
+.flow text{font-size:10.5px}
+.flow .box{fill:var(--surface);stroke:var(--ink);stroke-width:1.3}
+.flow .ok{fill:var(--ok-soft);stroke:var(--ok)}
+.flow .no{fill:var(--blast-soft);stroke:var(--blast);stroke-dasharray:4 3}
+.flow .snap{fill:var(--steel-soft);stroke:var(--steel)}
+.flow .sb{fill:var(--sand-soft);stroke:var(--sand)}
+.flow .ar{stroke:var(--muted);stroke-width:1.4;fill:none}
+.seed{margin-top:10px;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seed .step{padding:10px 12px;border-bottom:1px solid var(--line);font-size:.88rem}
+.seed .step:last-child{border-bottom:0}
+.seed .sk{font-size:.75rem;color:var(--muted);display:block;margin-bottom:2px}
+.seed pre{margin:0;font-family:var(--mono);font-size:.78rem;white-space:pre-wrap;word-break:break-word;line-height:1.55}
+.seed .m{color:var(--steel);font-weight:600}
+.login{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.login .bar-top{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--sunk);font-size:.75rem;color:var(--muted)}
+.login .bar-top i{width:8px;height:8px;border-radius:50%;background:var(--line);display:inline-block}
+.login .inner{padding:16px}
+.login .badge{display:inline-block;font-size:.72rem;background:var(--sand-soft);color:var(--sand-ink);border-radius:999px;padding:2px 9px;font-weight:600;margin-bottom:10px}
+.role-out{margin-top:12px;padding:12px;border-radius:10px;background:var(--surface);border:1px solid var(--line);font-size:.88rem;min-height:7.5em}
+.role-out ul{margin:6px 0 0;padding-left:1.1em}
+.no-li{color:var(--muted);text-decoration:line-through}
+.pr{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--paper)}
+.pr-head{padding:12px 14px;border-bottom:1px solid var(--line);background:var(--surface)}
+.pr-title{font-weight:650;font-size:.98rem}
+.pr-title span{color:var(--muted);font-weight:400}
+.pr-meta{font-size:.8rem;color:var(--muted);margin-top:2px}
+.pr-state{display:inline-block;background:var(--ok);color:#fff;border-radius:999px;padding:1px 9px;font-size:.75rem;font-weight:600;margin-right:6px}
+.pr-body{padding:14px}
+.cmt{border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:.9rem}
+.cmt-h{padding:8px 12px;border-bottom:1px solid var(--line);font-size:.8rem;color:var(--muted);display:flex;align-items:center;gap:8px}
+.ava{width:20px;height:20px;border-radius:50%;background:var(--ink);color:var(--paper);display:grid;place-items:center;font-size:.65rem;font-weight:700}
+.cmt-b{padding:12px}
+.rtabs{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}
+.rtabs button{border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:4px 10px;font-size:.8rem;cursor:pointer}
+.rtabs button[aria-selected="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.rpanel{font-size:.82rem;min-height:120px}
+.shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.shot{border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:6px}
+.shot svg{width:100%;height:auto;display:block}
+.shot p{margin:4px 0 0;font-size:.72rem;color:var(--muted)}
+.rpanel table{min-width:0;font-size:.8rem}
+.rpanel th,.rpanel td{padding:5px 7px}
+.rpanel pre{margin:0;font-family:var(--mono);font-size:.75rem;white-space:pre-wrap;word-break:break-word;background:var(--sunk);border-radius:8px;padding:10px;line-height:1.6}
+.st2{color:var(--ok);font-weight:600}
+.reviewer{margin-top:12px;font-size:.85rem;padding:10px 12px;border-radius:10px}
+.reviewer.bad{background:var(--blast-soft)}
+.reviewer.good{background:var(--ok-soft)}
+
+/* checklist */
+.check-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:32px;align-items:start}
+@media (max-width:860px){.check-grid{grid-template-columns:1fr}}
+.progress{display:flex;align-items:center;gap:14px;margin-bottom:18px}
+.ptrack{flex:1;height:12px;background:var(--sunk);border-radius:999px;overflow:hidden}
+.pfill{height:100%;background:var(--sand);border-radius:999px;transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.ptext{font-variant-numeric:tabular-nums;font-weight:600;font-size:.92rem;white-space:nowrap}
+.checks{list-style:none;margin:0;padding:0;counter-reset:c}
+.checks li{border:1px solid var(--line);background:var(--surface);border-radius:14px;margin-bottom:10px;transition:background .25s,border-color .25s}
+.checks label{display:grid;grid-template-columns:auto 1fr;gap:14px;padding:14px 16px;cursor:pointer;align-items:start}
+.checks input{appearance:none;-webkit-appearance:none;width:24px;height:24px;border:2px solid var(--muted);border-radius:7px;margin:2px 0 0;display:grid;place-items:center;cursor:pointer;background:var(--surface);transition:all .2s}
+.checks input::after{content:"";width:6px;height:11px;border:solid var(--paper);border-width:0 2.5px 2.5px 0;transform:rotate(45deg) translate(-1px,-1px) scale(0);transition:transform .2s}
+.checks input:checked{background:var(--ok);border-color:var(--ok)}
+.checks input:checked::after{transform:rotate(45deg) translate(-1px,-1px) scale(1)}
+.checks .ct{font-weight:600}
+.checks .ct::before{counter-increment:c;content:counter(c) ". ";color:var(--muted);font-weight:500}
+.checks .cd{display:block;color:var(--muted);font-size:.9rem;margin-top:2px}
+.checks li.done{background:var(--ok-soft);border-color:var(--ok)}
+.checks li.done .ct{text-decoration:line-through;text-decoration-color:var(--ok)}
+.done-msg{min-height:1.6em;font-weight:600;color:var(--ok)}
+.blockers{list-style:none;margin:0;padding:0}
+.blockers li{display:grid;grid-template-columns:1.6em 1fr auto;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:.9rem}
+.blockers .rk{font-weight:700;color:var(--muted)}
+.blockers .bw{height:6px;background:var(--sunk);border-radius:999px;margin-top:5px;overflow:hidden}
+.blockers .bw i{display:block;height:100%;background:var(--sand)}
+.blockers .n{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.85rem}
+
+footer{border-top:1px solid var(--line);padding:44px 0 60px;font-size:.92rem;color:var(--muted)}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px}
+@media (max-width:760px){footer .wrap{grid-template-columns:1fr}}
+footer h3{font-size:1.15rem;color:var(--ink);margin-bottom:8px}
+footer ul{padding-left:1.1em;margin:0}
+footer li{margin:.25em 0}
+
+@media (max-width:520px){
+  body{font-size:1rem}
+  .wrap{padding:0 16px}
+  section.block{padding:56px 0 48px}
+  .panel,.detail,.ucard,.pen{padding:16px}
+  .blast-box{grid-template-columns:72px 1fr;gap:12px}
+  .blast-box svg{width:72px;height:72px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top" aria-label="Sandboxes for AI agents, back to top">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="15" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8" cy="15" r="1.2" fill="currentColor"/><circle cx="12" cy="16.2" r="1.2" fill="currentColor"/><circle cx="16" cy="14.6" r="1.2" fill="currentColor"/></svg>
+      <span>Sandboxes for AI agents</span>
+    </a>
+    <nav class="nav" aria-label="Sections">
+      <a href="#anatomy">Anatomy</a>
+      <a href="#tradeoffs">Trade-offs</a>
+      <a href="#pets">Pets vs. cattle</a>
+      <a href="#hard">Why it’s hard</a>
+      <a href="#useful">Making it useful</a>
+      <a href="#start">Where to start</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button">Theme: Auto</button>
+  </div>
+</header>
+
+<main id="main">
+<!-- HERO -->
+<div class="wrap hero" id="top">
+  <div class="hero-grid">
+    <div>
+      <p class="kicker">An explorable take on Shawn’s essay</p>
+      <h1>An agent that can’t run your app is guessing.</h1>
+      <p class="lead">Coding agents open tidy pull requests and announce that everything works. Without somewhere to actually run the change, that claim is a guess, and you end up doing the testing. A sandbox gives the agent a place to prove its work.</p>
+    </div>
+    <div>
+      <div class="claims" aria-label="Two kinds of pull request comment">
+        <div class="claim bad"><span class="who">No sandbox</span><span>“Implemented the change. All checks pass.” You pull the branch and find out.</span></div>
+        <div class="claim good"><span class="who">Sandbox</span><span>Same claim, plus screenshots, API calls, logs and the rows it touched.</span></div>
+      </div>
+      <p class="note" style="margin-top:16px;max-width:460px">Think of it as a flight simulator: real enough that practice counts, fake enough that a crash hurts nobody.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ANATOMY -->
+<section class="block" id="anatomy" aria-labelledby="anat-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="anat-h">The anatomy of a sandbox</h2>
+      <p class="lead">A practice copy of your app has five parts. Tap one to see what it does.</p>
+    </div>
+    <div class="explorer anat-grid">
+      <div class="anat">
+        <svg id="anatomySvg" viewBox="0 0 440 312" role="img" aria-labelledby="anatTitle">
+          <title id="anatTitle">An agent enters through a dev-only login, works inside a walled-off stack with test data, and leaves receipts on its pull request. Customer data, real keys and production stay outside the wall.</title>
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker>
+            <marker id="ahs" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--steel)"/></marker>
+          </defs>
+          <!-- agent -->
+          <g aria-hidden="true">
+            <circle cx="34" cy="138" r="11" fill="var(--ink)"/>
+            <rect x="20" y="153" width="28" height="24" rx="9" fill="var(--ink)"/>
+            <text x="34" y="196" text-anchor="middle" class="t-s">Agent</text>
+          </g>
+          <!-- wall -->
+          <g data-part="wall" tabindex="0" role="button" aria-label="Wall: isolation">
+            <rect x="96" y="34" width="252" height="208" rx="20" fill="none" stroke="var(--sand)" stroke-width="7"/>
+            <text x="222" y="22" text-anchor="middle" font-weight="650" font-size="13">Wall</text>
+            <g font-size="11">
+              <rect x="98" y="276" width="96" height="26" rx="13" fill="var(--blast-soft)" stroke="var(--blast)" stroke-dasharray="4 3"/>
+              <text x="146" y="293" text-anchor="middle">customer data</text>
+              <rect x="202" y="276" width="76" height="26" rx="13" fill="var(--blast-soft)" stroke="var(--blast)" stroke-dasharray="4 3"/>
+              <text x="240" y="293" text-anchor="middle">real keys</text>
+              <rect x="286" y="276" width="72" height="26" rx="13" fill="var(--blast-soft)" stroke="var(--blast)" stroke-dasharray="4 3"/>
+              <text x="322" y="293" text-anchor="middle">production</text>
+            </g>
+            <g stroke="var(--blast)" stroke-width="2">
+              <line x1="146" y1="274" x2="146" y2="254" stroke-dasharray="3 3"/><line x1="138" y1="252" x2="154" y2="252"/>
+              <line x1="240" y1="274" x2="240" y2="254" stroke-dasharray="3 3"/><line x1="232" y1="252" x2="248" y2="252"/>
+              <line x1="322" y1="274" x2="322" y2="254" stroke-dasharray="3 3"/><line x1="314" y1="252" x2="330" y2="252"/>
+            </g>
+          </g>
+          <!-- access -->
+          <g data-part="access" tabindex="0" role="button" aria-label="Access: dev-only login">
+            <line x1="52" y1="150" x2="84" y2="150" stroke="var(--steel)" stroke-width="2" marker-end="url(#ahs)"/>
+            <rect x="88" y="124" width="17" height="52" rx="4" fill="var(--steel-soft)" stroke="var(--steel)" stroke-width="2"/>
+            <circle cx="100" cy="152" r="2" fill="var(--steel)"/>
+            <text x="70" y="114" text-anchor="middle" font-size="11.5" font-weight="600">Login</text>
+            <text x="70" y="214" text-anchor="middle" class="t-s">dev-only</text>
+          </g>
+          <!-- stack -->
+          <g data-part="stack" tabindex="0" role="button" aria-label="Stack: services, databases and queues">
+            <text x="124" y="58" font-size="11.5" font-weight="600">Stack</text>
+            <g font-size="11" text-anchor="middle">
+              <rect x="124" y="66" width="58" height="30" rx="7" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><text x="153" y="85">web</text>
+              <rect x="194" y="66" width="58" height="30" rx="7" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><text x="223" y="85">api</text>
+              <rect x="264" y="66" width="58" height="30" rx="7" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.4"/><text x="293" y="85">jobs</text>
+              <rect x="194" y="110" width="58" height="24" rx="12" fill="var(--sand-soft)" stroke="var(--sand)" stroke-width="1.4"/><text x="223" y="126">queue</text>
+              <rect x="264" y="110" width="58" height="24" rx="7" fill="var(--surface)" stroke="var(--muted)" stroke-dasharray="3 2" stroke-width="1.4"/><text x="293" y="126">pay fake</text>
+            </g>
+            <g stroke="var(--muted)" stroke-width="1.2"><line x1="182" y1="81" x2="194" y2="81"/><line x1="252" y1="81" x2="264" y2="81"/><line x1="223" y1="96" x2="223" y2="110"/><line x1="293" y1="96" x2="293" y2="110"/></g>
+          </g>
+          <!-- data -->
+          <g data-part="data" tabindex="0" role="button" aria-label="Data: test accounts and seeded scenarios">
+            <path d="M136 166v40c0 6 18 11 40 11s40-5 40-11v-40" fill="var(--steel-soft)" stroke="var(--steel)" stroke-width="1.6"/>
+            <ellipse cx="176" cy="166" rx="40" ry="10" fill="var(--steel-soft)" stroke="var(--steel)" stroke-width="1.6"/>
+            <path d="M136 186c0 6 18 11 40 11s40-5 40-11" fill="none" stroke="var(--steel)" stroke-width="1"/>
+            <text x="176" y="210" text-anchor="middle" font-size="11">test data</text>
+            <line x1="176" y1="156" x2="176" y2="136" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2 2"/>
+            <line x1="176" y1="136" x2="194" y2="122" stroke="var(--muted)" stroke-width="1.2" stroke-dasharray="2 2"/>
+          </g>
+          <!-- receipts -->
+          <g data-part="receipts" tabindex="0" role="button" aria-label="Receipts: evidence on the pull request">
+            <circle cx="282" cy="186" r="14" fill="var(--surface)" stroke="var(--ok)" stroke-width="1.6"/>
+            <circle cx="282" cy="186" r="5" fill="var(--blast)"/>
+            <text x="282" y="216" text-anchor="middle" class="t-s">recorder</text>
+            <line x1="298" y1="186" x2="364" y2="186" stroke="var(--ok)" stroke-width="2" marker-end="url(#ah)"/>
+            <rect x="368" y="146" width="64" height="82" rx="8" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/>
+            <text x="400" y="164" text-anchor="middle" font-size="11" font-weight="650">PR</text>
+            <g stroke="var(--ok)" stroke-width="2" fill="none" stroke-linecap="round">
+              <path d="M378 178l4 4 7-7"/><path d="M378 196l4 4 7-7"/><path d="M378 214l4 4 7-7"/>
+            </g>
+            <g stroke="var(--line)" stroke-width="3" stroke-linecap="round"><line x1="395" y1="179" x2="422" y2="179"/><line x1="395" y1="197" x2="418" y2="197"/><line x1="395" y1="215" x2="422" y2="215"/></g>
+            <text x="400" y="246" text-anchor="middle" font-size="11.5" font-weight="600">Receipts</text>
+          </g>
+        </svg>
+        <div class="part-btns" role="group" aria-label="Parts of a sandbox">
+          <button class="chip part-btn" data-part="wall" aria-pressed="true">Wall</button>
+          <button class="chip part-btn" data-part="access" aria-pressed="false">Access</button>
+          <button class="chip part-btn" data-part="stack" aria-pressed="false">Stack</button>
+          <button class="chip part-btn" data-part="data" aria-pressed="false">Data</button>
+          <button class="chip part-btn" data-part="receipts" aria-pressed="false">Receipts</button>
+        </div>
+      </div>
+      <div>
+        <div class="part-out panel" id="partOut" aria-live="polite"></div>
+        <div class="blast-def">
+          <svg width="56" height="56" viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="26" fill="var(--blast)" opacity=".12"/><circle cx="28" cy="28" r="18" fill="var(--blast)" opacity=".2"/><circle cx="28" cy="28" r="10" fill="var(--blast)" opacity=".35"/><circle cx="28" cy="28" r="4" fill="var(--blast)"/></svg>
+          <div>
+            <p class="term">Blast radius</p>
+            <p>The worst thing an agent can reach while doing exactly what you asked. It’s the quickest way to judge any setup.</p>
+            <p class="note">Shawn once asked an agent to check a change to the “delete org” flow. It checked, thoroughly, by deleting the org. Against staging or production that’s an incident. In a sandbox it’s a passing test.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TRADE-OFFS -->
+<section class="block" id="tradeoffs" aria-labelledby="to-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="to-h">Realistic, safe, fast: pick two</h2>
+      <p class="lead">Every sandbox design trades between behaving like production, keeping mistakes inside, and being cheap enough to start many at once. Here are seven designs seen in practice, placed by how they lean.</p>
+    </div>
+
+    <div class="goal-bar">
+      <div class="row" role="group" aria-label="Pick two goals">
+        <button class="chip goal" data-g="R" aria-pressed="false">Realistic</button>
+        <button class="chip goal" data-g="S" aria-pressed="false">Safe</button>
+        <button class="chip goal" data-g="F" aria-pressed="false">Fast &amp; cheap</button>
+      </div>
+      <p class="goal-msg" id="goalMsg" aria-live="polite">Choose two goals to see which designs lean that way.</p>
+    </div>
+
+    <div class="explorer">
+      <div>
+        <div class="view-bar">
+          <div class="seg" role="group" aria-label="View">
+            <button id="viewMap" aria-pressed="true">Map</button>
+            <button id="viewTable" aria-pressed="false">Table</button>
+          </div>
+          <span class="note" id="viewHint">Tap a node, or use arrow keys.</span>
+        </div>
+        <div id="mapView" class="tri-wrap">
+          <svg id="tri" viewBox="0 0 400 372" role="group" aria-label="Seven sandbox designs placed between Realistic, Safe and Fast and cheap"></svg>
+        </div>
+        <div id="tableView" hidden>
+          <div class="tbl-wrap"><table id="cmpTable"><caption class="sr">Sandbox designs compared. Scores out of 5; for blast radius, lower is safer.</caption><thead></thead><tbody></tbody></table></div>
+          <p class="note" style="margin-top:8px">Scores are a reading of the essay, out of 5. For blast radius, lower is better.</p>
+        </div>
+      </div>
+      <article class="detail" id="detail" aria-labelledby="dTitle"></article>
+    </div>
+    <p class="sr" id="selStatus" aria-live="polite"></p>
+
+    <!-- QUIZ -->
+    <div class="quiz" id="quiz">
+      <form id="quizForm" onsubmit="return false">
+        <h3 style="margin-bottom:6px">Not sure where you land?</h3>
+        <p class="note" style="margin-bottom:18px">Four questions, one suggestion.</p>
+        <fieldset><legend>Does your stack fit on one machine?</legend>
+          <div class="opts">
+            <label><input type="radio" name="fit" value="yes"><span>Yes</span></label>
+            <label><input type="radio" name="fit" value="trim"><span>With some trimming</span></label>
+            <label><input type="radio" name="fit" value="no"><span>No</span></label>
+          </div></fieldset>
+        <fieldset><legend>How is the code organized?</legend>
+          <div class="opts">
+            <label><input type="radio" name="repo" value="mono"><span>One repo</span></label>
+            <label><input type="radio" name="repo" value="multi"><span>Many repos</span></label>
+          </div></fieldset>
+        <fieldset><legend>Budget for sandboxes?</legend>
+          <div class="opts">
+            <label><input type="radio" name="budget" value="tight"><span>Tight</span></label>
+            <label><input type="radio" name="budget" value="some"><span>Some</span></label>
+            <label><input type="radio" name="budget" value="generous"><span>Generous</span></label>
+          </div></fieldset>
+        <fieldset><legend>What must the agent be able to prove?</legend>
+          <div class="opts">
+            <label><input type="radio" name="real" value="unit"><span>One service works</span></label>
+            <label><input type="radio" name="real" value="cross"><span>Services work together</span></label>
+            <label><input type="radio" name="real" value="infra"><span>Works on real infrastructure</span></label>
+            <label><input type="radio" name="real" value="traffic"><span>Survives real traffic</span></label>
+          </div></fieldset>
+      </form>
+      <div class="rec" id="rec" aria-live="polite"><p class="note">Answer all four and a suggestion appears here.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- PETS -->
+<section class="block" id="pets" aria-labelledby="pets-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="pets-h">Pets vs. cattle</h2>
+      <p class="lead">A pet has a name, and when it gets sick you nurse it back to health. Cattle get numbers and get replaced. Devboxes are pets. Ephemeral sandboxes are cattle. Break both and watch the clock.</p>
+    </div>
+    <div class="pets">
+      <div class="pen">
+        <h3>Devbox, the pet</h3>
+        <p class="sub">Persistent, named, and full of last week’s leftovers.</p>
+        <div class="stage" id="petStage"><span class="tag-pet">one machine, kept alive</span>
+          <div class="machine" id="petBox"><div class="mname">devbox-maria</div><div class="lights"><i></i><i></i><i></i></div><div class="stat">healthy</div></div>
+        </div>
+        <div class="clock"><span>Agent time spent on its environment</span><b id="petClock">0 min</b></div>
+        <ol class="log" id="petLog" aria-live="polite"></ol>
+      </div>
+      <div class="pen">
+        <h3>Ephemeral, the cattle</h3>
+        <p class="sub">Numbered, disposable, started from a warm snapshot.</p>
+        <div class="stage" id="cowStage"><span class="tag-pet">one box per task</span>
+          <div class="machine" id="cowBox"><div class="mname">sandbox #4817</div><div class="lights"><i></i><i></i><i></i></div><div class="stat">healthy</div></div>
+        </div>
+        <div class="clock"><span>Agent time spent on its environment</span><b id="cowClock">0 s</b></div>
+        <ol class="log" id="cowLog" aria-live="polite"></ol>
+      </div>
+    </div>
+    <div class="pets-ctl">
+      <button class="btn primary" id="breakBtn">Break both sandboxes</button>
+      <button class="btn" id="resetPets">Reset</button>
+    </div>
+    <p class="moral">An agent shouldn’t spend an hour debugging its own environment. If a sandbox gets weird, throw it out and start a fresh one.</p>
+  </div>
+</section>
+
+<!-- HARD -->
+<section class="block" id="hard" aria-labelledby="hard-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="hard-h">Why sandboxes are hard</h2>
+      <p class="lead">The idea is simple. Building one is where teams get stuck, usually on one of these four.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Why sandboxes are hard">
+      <button role="tab" id="tab-big" aria-controls="p-big" aria-selected="true">Too big for one machine</button>
+      <button role="tab" id="tab-repos" aria-controls="p-repos" aria-selected="false" tabindex="-1">Many repos</button>
+      <button role="tab" id="tab-cost" aria-controls="p-cost" aria-selected="false" tabindex="-1">Cost</button>
+      <button role="tab" id="tab-fresh" aria-controls="p-fresh" aria-selected="false" tabindex="-1">Freshness</button>
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="p-big" aria-labelledby="tab-big" tabindex="0">
+      <div class="copy">
+        <h3>Every service drags in a few more</h3>
+        <p>You rarely need just one service. It depends on others, which depend on their own databases, queues and indexes. A mature app may need dozens running before the home page loads.</p>
+        <p>When it stops fitting, trim: smaller data seeds, and lighter stand-ins for the heaviest services. Clean service boundaries make that easier. Without them, you may have to start big.</p>
+        <div class="row" style="margin-top:16px">
+          <button class="btn primary" id="growBtn">Add the next layer</button>
+          <button class="btn" id="shrinkBtn">Start over</button>
+        </div>
+        <div style="margin-top:14px">
+          <label class="switch"><input type="checkbox" id="trimSeeds"> Smaller data seeds</label>
+          <label class="switch"><input type="checkbox" id="trimStubs"> Lighter stand-ins for heavy services</label>
+        </div>
+      </div>
+      <div class="vizbox">
+        <svg id="graph" viewBox="0 0 400 300" role="img" aria-labelledby="graphTitle"><title id="graphTitle">Dependency graph that grows layer by layer</title></svg>
+        <div class="meter" aria-hidden="true">
+          <div class="mtrack"><div class="mfill" id="mfill"></div><div class="cap" id="mcap"><span>one machine, 32 GB</span></div></div>
+        </div>
+        <p class="meter-msg" id="meterMsg" aria-live="polite"></p>
+        <div class="legend" aria-hidden="true">
+          <span><i style="border-color:var(--ink);background:var(--surface)"></i>service</span>
+          <span><i style="border-color:var(--steel);background:var(--steel-soft)"></i>data store</span>
+          <span><i style="border-color:var(--sand);background:var(--sand-soft)"></i>queue</span>
+          <span><i style="border-color:var(--blast);background:var(--blast-soft)"></i>heavy</span>
+          <span><i style="border-color:var(--muted);border-style:dashed"></i>fake or stand-in</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="p-repos" aria-labelledby="tab-repos" tabindex="0" hidden>
+      <div class="copy">
+        <h3>When the code spans many repos</h3>
+        <p>A single monorepo is big to clone but manageable. Code spread over many repos leaves three options, each trading start-up speed against how much the agent can change.</p>
+        <div class="seg" role="group" aria-label="Multi-repo pattern" style="margin-top:8px;flex-wrap:wrap;border-radius:16px">
+          <button data-pat="all" aria-pressed="true">Clone them all</button>
+          <button data-pat="one" aria-pressed="false">Build one, pull the rest</button>
+          <button data-pat="link" aria-pressed="false">Link by branch</button>
+        </div>
+        <p id="patText" style="margin-top:14px" aria-live="polite"></p>
+      </div>
+      <div class="vizbox">
+        <div id="patSvg"></div>
+        <div class="facts" id="patFacts"></div>
+      </div>
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="p-cost" aria-labelledby="tab-cost" tabindex="0" hidden>
+      <div class="copy">
+        <h3>A second production bill</h3>
+        <p>A full stack per open PR, idle most of the day, adds up fast. Agents make it worse: they open more PRs and leave them open longer.</p>
+        <p>So switch sandboxes off when nobody’s using them, and share what can be shared. Toggle the policies to see one PR’s sandbox over three days.</p>
+        <div style="margin-top:10px">
+          <label class="switch"><input type="checkbox" class="pol" id="polSleep"> Sleep after an hour of quiet</label>
+          <label class="switch"><input type="checkbox" class="pol" id="polWake"> Wake on the next push</label>
+          <label class="switch"><input type="checkbox" class="pol" id="polTear"> Tear down when the PR closes</label>
+          <label class="switch"><input type="checkbox" class="pol" id="polPack"> Pack all databases onto one server</label>
+        </div>
+        <div class="lbl"><label for="prCount">Open PRs with sandboxes</label><output id="prOut">50</output></div>
+        <input class="range" type="range" id="prCount" min="10" max="300" step="10" value="50">
+      </div>
+      <div class="vizbox">
+        <svg id="costSvg" viewBox="0 0 400 118" role="img" aria-labelledby="costTitle"><title id="costTitle">Timeline of one sandbox over 72 hours</title></svg>
+        <div class="kv">
+          <div>Awake<b id="cAwake">72 h</b></div>
+          <div>Cost, 3 days<b id="cCost">$0</b></div>
+          <div>Saved<b id="cSaved">0%</b></div>
+        </div>
+        <p class="meter-msg" id="costMsg" aria-live="polite"></p>
+        <p class="note">Illustrative rates: $1.20 per sandbox-hour, $0.70 when databases share one server.</p>
+      </div>
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="p-fresh" aria-labelledby="tab-fresh" tabindex="0" hidden>
+      <div class="copy">
+        <h3>How far behind main?</h3>
+        <p>Your own change is always current. The question is how stale everything around it is. Snapshots and images drift until they’re rebuilt.</p>
+        <fieldset style="border:0;padding:0;margin:14px 0 0"><legend style="font-weight:600;margin-bottom:8px">Rebuild the snapshot</legend>
+          <div class="opts" id="freqOpts">
+            <label><input type="radio" name="freq" value="0.5" checked><span>Every 30 min</span></label>
+            <label><input type="radio" name="freq" value="6"><span>Every 6 hours</span></label>
+            <label><input type="radio" name="freq" value="24"><span>Nightly</span></label>
+            <label><input type="radio" name="freq" value="168"><span>Weekly</span></label>
+          </div></fieldset>
+        <div class="lbl"><label for="mergeRate">Merges to main per day</label><output id="mergeOut">120</output></div>
+        <input class="range" type="range" id="mergeRate" min="10" max="400" step="10" value="120">
+        <p class="note" style="margin-top:12px">Ramp rebuilds its sandbox snapshot every 30 minutes.</p>
+      </div>
+      <div class="vizbox">
+        <svg id="freshSvg" viewBox="0 0 400 130" role="img" aria-labelledby="freshTitle"><title id="freshTitle">Main branch commits, the snapshot point, and your change on top</title></svg>
+        <p class="out-big" id="freshOut" aria-live="polite"></p>
+        <p class="note" id="freshSub"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- USEFUL -->
+<section class="block" id="useful" aria-labelledby="use-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="use-h">Making a sandbox useful</h2>
+      <p class="lead">Whatever the design, three things decide whether an agent can actually check its work in it.</p>
+    </div>
+    <div class="useful">
+      <div class="ucard data">
+        <h3>Data</h3>
+        <p class="sub">Without data the app isn’t testable, and real bugs live in specific states: a huge account, an expired trial, one missing field. Combine two sources, and never let customer data in.</p>
+        <div class="data-grid">
+          <div>
+            <h4>A nightly copy of test accounts</h4>
+            <p class="note" style="margin-bottom:10px">QA, demo and internal orgs are dumped from a read replica, following foreign keys so related rows come along, then published as a dated snapshot each sandbox restores copy-on-write.</p>
+            <svg class="flow" viewBox="0 0 400 156" role="img" aria-labelledby="flowT">
+              <title id="flowT">Test orgs flow through a read replica into a dated snapshot that three sandboxes restore. Customer orgs are blocked.</title>
+              <defs><marker id="fa" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--muted)"/></marker></defs>
+              <rect class="ok" x="2" y="22" width="104" height="44" rx="8"/><text x="54" y="40" text-anchor="middle" class="t-b">Test orgs</text><text x="54" y="56" text-anchor="middle" class="t-s">QA, demo, internal</text>
+              <rect class="no" x="2" y="94" width="104" height="44" rx="8"/><text x="54" y="112" text-anchor="middle" class="t-b">Customer orgs</text><text x="54" y="128" text-anchor="middle" class="t-s">never copied</text>
+              <path class="ar" d="M106 44h22" marker-end="url(#fa)"/>
+              <path d="M106 116h12" stroke="var(--blast)" stroke-width="1.6"/><path d="M118 108v16" stroke="var(--blast)" stroke-width="2.4"/>
+              <rect class="box" x="132" y="22" width="70" height="44" rx="8"/><text x="167" y="40" text-anchor="middle">read</text><text x="167" y="55" text-anchor="middle">replica</text>
+              <path class="ar" d="M202 44h18" marker-end="url(#fa)"/>
+              <rect class="snap" x="224" y="22" width="78" height="44" rx="8"/><text x="263" y="40" text-anchor="middle">snapshot</text><text x="263" y="55" text-anchor="middle" class="t-s">2026-11-18</text>
+              <path class="ar" d="M302 36C318 36 316 18 332 18" marker-end="url(#fa)"/><path class="ar" d="M302 44h30" marker-end="url(#fa)"/><path class="ar" d="M302 52C318 52 316 70 332 70" marker-end="url(#fa)"/>
+              <rect class="sb" x="336" y="6" width="60" height="22" rx="6"/><text x="366" y="21" text-anchor="middle">sandbox</text>
+              <rect class="sb" x="336" y="33" width="60" height="22" rx="6"/><text x="366" y="48" text-anchor="middle">sandbox</text>
+              <rect class="sb" x="336" y="60" width="60" height="22" rx="6"/><text x="366" y="75" text-anchor="middle">sandbox</text>
+              <text x="396" y="98" text-anchor="end" class="t-s">copy-on-write</text>
+              <text x="250" y="120" text-anchor="middle" class="t-s">Event-driven product? Run a small copy</text>
+              <text x="250" y="135" text-anchor="middle" class="t-s">of the data pipeline over the seeded rows too.</text>
+            </svg>
+          </div>
+          <div>
+            <h4>Seeded scenarios from plain English</h4>
+            <p class="note" style="margin-bottom:10px">Describe the state you need, save it as a reusable template, and create it through the product’s own APIs so the data is valid.</p>
+            <div class="row" role="group" aria-label="Example scenarios">
+              <button class="chip scen" data-s="huge" aria-pressed="true">Huge account</button>
+              <button class="chip scen" data-s="trial" aria-pressed="false">Expired trial</button>
+              <button class="chip scen" data-s="field" aria-pressed="false">Missing field</button>
+            </div>
+            <div class="seed" id="seed" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ucard access">
+        <h3>Access</h3>
+        <p class="sub">An agent stuck at the login screen can’t check anything. Give the sandbox a dev-only login that skips SSO and captchas, and mock the password service.</p>
+        <div class="login">
+          <div class="bar-top"><i></i><i></i><i></i><span style="margin-left:6px" class="mono">sandbox-4818.dev</span></div>
+          <div class="inner">
+            <span class="badge">Sandbox only</span>
+            <p style="margin:0 0 8px;font-weight:600">Sign in as any seeded role</p>
+            <div class="row" role="group" aria-label="Sign in as">
+              <button class="chip role" data-r="admin" aria-pressed="true">Admin</button>
+              <button class="chip role" data-r="viewer" aria-pressed="false">Viewer</button>
+              <button class="chip role" data-r="new" aria-pressed="false">New user</button>
+            </div>
+            <div class="role-out" id="roleOut" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="ucard receipts">
+        <h3>Receipts</h3>
+        <p class="sub">Every PR should come with evidence that the change works. A reviewer can skim it in a minute instead of pulling the branch.</p>
+        <div class="seg" role="group" aria-label="Pull request version" style="margin-bottom:12px">
+          <button id="prNo" aria-pressed="false">Without receipts</button>
+          <button id="prYes" aria-pressed="true">With receipts</button>
+        </div>
+        <div class="pr">
+          <div class="pr-head">
+            <div class="pr-title">Block org deletion while invoices are unpaid <span>#482</span></div>
+            <div class="pr-meta"><span class="pr-state">Open</span>opened by the coding agent, 3 files changed</div>
+          </div>
+          <div class="pr-body">
+            <div class="cmt">
+              <div class="cmt-h"><span class="ava" aria-hidden="true">AI</span>coding agent commented</div>
+              <div class="cmt-b" id="prBody"></div>
+            </div>
+            <div class="reviewer" id="prReviewer"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- START -->
+<section class="block" id="start" aria-labelledby="start-h">
+  <div class="wrap">
+    <div class="sec-head">
+      <h2 id="start-h">Where to start</h2>
+      <p class="lead">Your team already has ways to test changes. The job is letting agents run the same checks and show the results. You don’t have to build it all at once.</p>
+    </div>
+    <div class="check-grid">
+      <div>
+        <div class="progress">
+          <div class="ptrack" role="progressbar" id="pbar" aria-label="Checklist progress" aria-valuemin="0" aria-valuemax="6" aria-valuenow="0"><div class="pfill" id="pfill" style="width:0%"></div></div>
+          <span class="ptext" id="ptext">0 of 6</span>
+        </div>
+        <ol class="checks" id="checks">
+          <li><label><input type="checkbox" data-k="design"><span><span class="ct">Pick a design that fits your stack</span><span class="cd">If it fits on one machine, that’s probably Ephemeral. <a href="#quiz">Take the quiz</a>.</span></span></label></li>
+          <li><label><input type="checkbox" data-k="wall"><span><span class="ct">Wall it off</span><span class="cd">No customer data, no production services, no real third-party keys, outbound traffic locked down.</span></span></label></li>
+          <li><label><input type="checkbox" data-k="data"><span><span class="ct">Load test-account data</span><span class="cd">A nightly snapshot of QA, demo and internal orgs, plus seeded scenarios.</span></span></label></li>
+          <li><label><input type="checkbox" data-k="login"><span><span class="ct">Give the agent a way to log in</span><span class="cd">Dev-only, no SSO or captcha, any seeded role.</span></span></label></li>
+          <li><label><input type="checkbox" data-k="record"><span><span class="ct">Record what the agent actually did</span><span class="cd">Screenshots, API calls, logs and rows, attached to the PR.</span></span></label></li>
+          <li><label><input type="checkbox" data-k="read"><span><span class="ct">Read the sessions, fix the top blocker</span><span class="cd">The first few sessions show exactly where agents get stuck. The most common blocker is your next piece of work.</span></span></label></li>
+        </ol>
+        <p class="done-msg" id="doneMsg" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <h3 style="font-size:1.15rem;margin-bottom:4px">Session review, ranked</h3>
+        <p class="note">Each place an agent couldn’t run something, or hacked around it, goes on a list ranked by how often it happens. The platform team works down from the top, and every fix helps every later session. An example:</p>
+        <ul class="blockers">
+          <li><span class="rk">1</span><span>Stuck at the SSO screen<div class="bw"><i style="width:100%"></i></div></span><span class="n">14 sessions</span></li>
+          <li><span class="rk">2</span><span>No data for an expired trial<div class="bw"><i style="width:64%"></i></div></span><span class="n">9</span></li>
+          <li><span class="rk">3</span><span>Email provider not faked<div class="bw"><i style="width:43%"></i></div></span><span class="n">6</span></li>
+          <li><span class="rk">4</span><span>Search index empty after restore<div class="bw"><i style="width:21%"></i></div></span><span class="n">3</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <h3>Source</h3>
+      <p>Based on <a href="https://shmck.substack.com/p/sandboxes-for-ai-agents">“Sandboxes for AI Agents”</a> by Shawn, published November 15, 2026. The text here is paraphrased, the diagrams are reinterpretations, and the scores, prices and scenarios are illustrative.</p>
+    </div>
+    <div>
+      <h3>Examples mentioned</h3>
+      <ul>
+        <li><a href="https://stripe.dev/blog/minions-stripes-one-shot-end-to-end-coding-agents">Stripe Minions</a></li>
+        <li><a href="https://modal.com/blog/how-ramp-built-a-full-context-background-coding-agent-on-modal">Ramp on Modal</a></li>
+        <li><a href="https://docs.github.com/copilot/concepts/coding-agent/about-copilot-coding-agent">GitHub Copilot coding agent</a></li>
+        <li><a href="https://www.infoq.com/news/2022/03/scaling-testing-acceptance-lyft/">Lyft’s move to request routing</a></li>
+        <li><a href="https://www.uber.com/blog/simplifying-developer-testing-through-slate">Uber SLATE</a></li>
+        <li><a href="https://www.infoq.com/news/2015/09/twitter-diffy">Twitter Diffy</a></li>
+      </ul>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function(){
+'use strict';
+var $=function(s,r){return (r||document).querySelector(s)};
+var $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+var store={get:function(k){try{return localStorage.getItem(k)}catch(e){return null}},set:function(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+function press(btns,on){btns.forEach(function(b){b.setAttribute('aria-pressed',String(on(b)))})}
+
+/* ---------- theme ---------- */
+var themeBtn=$('#themeBtn'),modes=['auto','light','dark'],mode=store.get('theme')||'auto';
+if(modes.indexOf(mode)<0)mode='auto';
+function applyTheme(){
+  if(mode==='auto')document.documentElement.removeAttribute('data-theme');else document.documentElement.setAttribute('data-theme',mode);
+  var label=mode.charAt(0).toUpperCase()+mode.slice(1);
+  themeBtn.textContent='Theme: '+label;
+  themeBtn.setAttribute('aria-label','Color theme: '+label+'. Activate to switch.');
+}
+themeBtn.addEventListener('click',function(){mode=modes[(modes.indexOf(mode)+1)%3];store.set('theme',mode);applyTheme()});
+applyTheme();
+
+/* ---------- anatomy ---------- */
+var PARTS={
+  wall:['Wall','isolation','Everything else is only safe because of this. Customer data stays out, and so does shared data like the staging database other teams depend on. Outbound traffic is locked down and no real third-party credentials go inside.'],
+  access:['Access','a dev-only login','The agent comes in through a login that only exists in sandboxes: no SSO, no captcha, and it can sign in as any seeded role.'],
+  stack:['Stack','services, databases, queues','The running app: your services and stores, plus fakes or vendor sandboxes for payments, email and other third parties. It sounds easy and rarely is.'],
+  data:['Data','test accounts and scenarios','The sandbox’s own data, copied from test accounts or seeded on demand. Never customer data. Bugs hide in specific states, so each change needs its own.'],
+  receipts:['Receipts','proof on the PR','What the agent leaves behind: screenshots, API calls, logs and the rows it read and wrote, attached to the pull request so a reviewer can check the work quickly.']
+};
+function setPart(p){
+  press($$('.part-btn'),function(b){return b.dataset.part===p});
+  $$('#anatomySvg [data-part]').forEach(function(g){g.classList.toggle('dim',g.dataset.part!==p)});
+  var d=PARTS[p];
+  $('#partOut').innerHTML='<strong>'+d[0]+'</strong> <span class="note">'+d[1]+'</span><p style="margin:.5em 0 0">'+d[2]+'</p>';
+}
+$$('.part-btn').forEach(function(b){b.addEventListener('click',function(){setPart(b.dataset.part)})});
+$$('#anatomySvg [data-part]').forEach(function(g){
+  g.addEventListener('click',function(){setPart(g.dataset.part)});
+  g.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();setPart(g.dataset.part)}});
+});
+setPart('wall');
+
+/* ---------- designs ---------- */
+var D=[
+ {n:0,xy:[200,288],lp:'r',name:'Island',tag:'One service, every dependency faked',real:1,safe:5,fast:5,blast:1,
+  desc:'A single service runs on its own. Everything it talks to is a mock, an emulator like LocalStack, or a recorded HTTP response.',
+  blastText:'One process surrounded by fakes. Nothing real is in reach.',
+  pros:['The fastest, cheapest check you have','Nothing can escape it'],
+  cons:['Only as true as your fakes','Misses everything that happens between services','Barely a sandbox: treat it as a first check'],
+  ex:['Mocks and recorded HTTP responses','LocalStack and other emulators']},
+ {n:1,xy:[300,262],lp:'b',name:'Local Dev',tag:'The stack on a laptop',real:2.5,safe:2,fast:5,blast:4,
+  desc:'What most teams already have: the stack running on a developer’s machine, as native processes or Docker Compose, maybe behind a CLI.',
+  blastText:'The laptop, plus anything the developer’s own credentials can reach.',
+  pros:['Instant feedback','Costs nothing extra'],
+  cons:['One agent at a time','Drifts from machine to machine','Agent runs with a person’s credentials'],
+  ex:['Docker Compose','A project CLI that starts everything']},
+ {n:2,xy:[196,206],lp:'l',name:'Devbox',tag:'Local dev, moved to the cloud',real:3,safe:3,fast:3,blast:3,
+  desc:'A persistent cloud machine built from a prebuilt image, one per engineer or a few set aside for agents. A pet: it has a name and lives on.',
+  blastText:'The whole box, including whatever earlier tasks left behind on it.',
+  pros:['Bigger than a laptop','Identical for everyone','Keeps running when you close the lid'],
+  cons:['You pay while it sits idle','Drifts unless you rebuild it','Agents sharing a box share its mess'],
+  ex:['Per-engineer cloud dev machines','A small pool of boxes for agents']},
+ {n:3,xy:[148,256],lp:'b',name:'Ephemeral',tag:'A fresh box for every task',real:3,safe:4.5,fast:4,blast:2,
+  desc:'A new VM or container per task, started from a pre-warmed snapshot and thrown away afterwards. Production and the open internet are out of reach. Cattle, not pets.',
+  blastText:'One disposable box, cut off from production and the internet.',
+  pros:['Clean slate every time','Many agents in parallel','A broken box just gets replaced'],
+  cons:['Snapshots need rebuilding','Every task costs something','A dev stack, not production’s real infrastructure'],
+  ex:['Stripe Minions: pre-warmed devboxes ready in about 10 seconds','Ramp: a Modal sandbox per session, snapshot rebuilt every 30 minutes','GitHub Copilot coding agent: an Actions runner behind a firewall allowlist']},
+ {n:4,xy:[156,156],lp:'r',name:'Preview env',tag:'A production twin with sandbox settings',real:5,safe:4,fast:1.5,blast:2,
+  desc:'Production’s own config deployed with sandbox settings, one isolated copy per environment. Agents reach in from outside. There’s no second stack definition to keep in sync.',
+  blastText:'One isolated copy, unless a third party that can’t be copied is wired in for real.',
+  pros:['The most realistic option','Same config as production'],
+  cons:['Slow to start','Expensive and complicated','Some third-party services can’t be copied'],
+  ex:['Lyft ran full per-engineer environments until they stopped scaling, then moved to request routing','A small warm pool for infra and integration work is usually enough']},
+ {n:5,xy:[268,190],lp:'b',name:'Hybrid',tag:'Your service in, the rest borrowed',real:4,safe:2,fast:4,blast:4,
+  desc:'Run only the services you’re changing and borrow everything else from a shared environment. Tagged requests reach your version; the rest hit the shared copies.',
+  blastText:'Shared data and queues that other teams rely on.',
+  pros:['Starts in seconds','Dependencies are the real thing'],
+  cons:['Data and queues are shared','Your “sandbox” can break everyone else’s','Saves cost by spending safety'],
+  ex:['Uber SLATE','Lyft staging overrides']},
+ {n:6,xy:[214,104],lp:'r',name:'Shadow',tag:'Mirrored traffic, compared and discarded',real:5,safe:1.5,fast:2.5,blast:5,
+  desc:'The new version runs beside production on a copy of real traffic. Its responses are compared with production’s and thrown away, so users never see them.',
+  blastText:'Real customer data, and any side effect you forgot to block lands in production.',
+  pros:['Real inputs','Catches regressions nobody wrote a test for','Works as a final validation check'],
+  cons:['Customer data flows through it','Every write and side effect must be blocked or sent to test storage'],
+  ex:['Twitter’s open-source Diffy']}
+];
+var GK={R:'real',S:'safe',F:'fast'},GN={R:'Realistic',S:'Safe',F:'Fast & cheap'},GLOSS={R:'realism',S:'safety',F:'speed and cost'};
+var V={R:[200,40],S:[34,322],F:[366,322]};
+function pos(d){var wR=d.real*d.real,wS=d.safe*d.safe,wF=d.fast*d.fast,t=wR+wS+wF;
+  return [(wR*V.R[0]+wS*V.S[0]+wF*V.F[0])/t,(wR*V.R[1]+wS*V.S[1]+wF*V.F[1])/t]}
+var state={sel:3,goals:[],sort:{k:'n',dir:1}};
+
+var tri=$('#tri');
+(function buildTri(){
+  var pts=V.R.join(',')+' '+V.S.join(',')+' '+V.F.join(',');
+  var h='<defs><pattern id="grain" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="2" cy="3" r="1" class="grain"/><circle cx="7" cy="7.5" r=".8" class="grain"/><circle cx="8" cy="1.5" r=".6" class="grain"/></pattern></defs>';
+  h+='<polygon points="'+pts+'" class="tri-fill"/><polygon points="'+pts+'" fill="url(#grain)"/>';
+  h+='<line class="edge" data-e="RS" x1="'+V.R[0]+'" y1="'+V.R[1]+'" x2="'+V.S[0]+'" y2="'+V.S[1]+'"/>';
+  h+='<line class="edge" data-e="RF" x1="'+V.R[0]+'" y1="'+V.R[1]+'" x2="'+V.F[0]+'" y2="'+V.F[1]+'"/>';
+  h+='<line class="edge" data-e="SF" x1="'+V.S[0]+'" y1="'+V.S[1]+'" x2="'+V.F[0]+'" y2="'+V.F[1]+'"/>';
+  h+='<text class="corner" x="200" y="22" text-anchor="middle">Realistic</text>';
+  h+='<text class="corner" x="22" y="350" text-anchor="start">Safe</text>';
+  h+='<text class="corner" x="378" y="350" text-anchor="end">Fast &amp; cheap</text>';
+  h+='<text class="corner-s" x="22" y="365" text-anchor="start">mistakes stay inside</text>';
+  h+='<text class="corner-s" x="378" y="365" text-anchor="end">start many in seconds</text>';
+  D.forEach(function(d,i){var p=d.xy||pos(d);var lab=d.lp==='r'?'x="22" y="4.5" text-anchor="start"':d.lp==='l'?'x="-22" y="4.5" text-anchor="end"':'y="33"';
+    h+='<g class="node" data-i="'+i+'" tabindex="0" role="button" aria-label="'+d.n+'. '+d.name+': '+d.tag+'" transform="translate('+p[0].toFixed(1)+' '+p[1].toFixed(1)+')">'+
+       '<circle class="halo" r="22"/><circle class="node-c" r="15"/><text class="node-n" dy="4.5">'+d.n+'</text><text class="node-l" '+lab+'>'+d.name+'</text></g>';
+  });
+  tri.innerHTML=h;
+  $$('.node',tri).forEach(function(g){
+    var i=+g.dataset.i;
+    g.addEventListener('click',function(){select(i)});
+    g.addEventListener('keydown',function(e){
+      if(e.key==='Enter'||e.key===' '){e.preventDefault();select(i)}
+      else if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();var j=(i+1)%D.length;select(j);focusNode(j)}
+      else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();var k=(i+D.length-1)%D.length;select(k);focusNode(k)}
+    });
+  });
+})();
+function focusNode(i){var g=$('.node[data-i="'+i+'"]',tri);if(g)g.focus()}
+
+function rings(level){
+  var s='<svg viewBox="0 0 100 100" aria-hidden="true">';
+  for(var k=5;k>=1;k--){var r=8+k*8.4,on=k<=level;
+    s+='<circle cx="50" cy="50" r="'+r+'" fill="'+(on?'var(--blast)':'none')+'" fill-opacity="'+(on?0.13+0.04*(5-k):0)+'" stroke="'+(on?'var(--blast)':'var(--line)')+'" stroke-width="1.2" stroke-dasharray="'+(on?'0':'3 3')+'"/>';}
+  s+='<rect x="45" y="45" width="10" height="10" rx="2" fill="var(--ink)"/></svg>';return s;
+}
+function bar(label,v,cls){return '<div class="bar"><span>'+label+'</span><div class="track"><div class="fill" style="width:'+(v/5*100)+'%"></div></div><span class="v">'+v+'</span></div>'}
+function li(a){return a.map(function(x){return '<li>'+x+'</li>'}).join('')}
+function renderDetail(){
+  var d=D[state.sel];
+  $('#detail').innerHTML='<div class="d-head"><span class="d-num" aria-hidden="true">'+d.n+'</span><div><h3 id="dTitle">'+d.name+'</h3><p class="d-tag">'+d.tag+'</p></div></div>'+
+   '<p>'+d.desc+'</p><div class="scores" aria-label="Scores out of 5">'+bar('Realistic',d.real)+bar('Safe',d.safe)+bar('Fast & cheap',d.fast)+'</div>'+
+   '<div class="blast-box">'+rings(d.blast)+'<div><p class="bk">Blast radius: '+d.blast+' of 5</p><p>'+d.blastText+'</p></div></div>'+
+   '<div class="pc"><div><h4>Good</h4><ul class="pros">'+li(d.pros)+'</ul></div><div><h4>Watch out</h4><ul class="cons">'+li(d.cons)+'</ul></div></div>'+
+   '<h4>Seen in the wild</h4><ul class="ex">'+li(d.ex)+'</ul>'+
+   '<div class="d-nav"><button class="btn" data-step="-1" aria-label="Previous design">Previous</button><button class="btn" data-step="1" aria-label="Next design">Next</button></div>';
+}
+$('#detail').addEventListener('click',function(e){var b=e.target.closest('[data-step]');if(b)select((state.sel+(+b.dataset.step)+D.length)%D.length)});
+function select(i){
+  state.sel=i;
+  $$('.node',tri).forEach(function(g){var on=+g.dataset.i===i;g.classList.toggle('sel',on);g.setAttribute('aria-pressed',String(on))});
+  renderDetail();renderTable();
+  $('#selStatus').textContent='Showing '+D[i].name;
+}
+
+/* pick two */
+$$('.goal').forEach(function(b){b.addEventListener('click',function(){
+  var g=b.dataset.g,idx=state.goals.indexOf(g),dropped=null;
+  if(idx>=0)state.goals.splice(idx,1);else{state.goals.push(g);if(state.goals.length>2)dropped=state.goals.shift()}
+  updateGoals(dropped);
+})});
+function updateGoals(dropped){
+  var G=state.goals;
+  press($$('.goal'),function(b){return G.indexOf(b.dataset.g)>=0});
+  $$('.edge',tri).forEach(function(e){var k=e.dataset.e;e.classList.toggle('on',G.length===2&&k.indexOf(G[0])>=0&&k.indexOf(G[1])>=0)});
+  var msg=$('#goalMsg');
+  $$('.node',tri).forEach(function(n){n.classList.remove('dim','fit')});
+  if(G.length===0){msg.textContent='Choose two goals to see which designs lean that way.';return}
+  if(G.length===1){msg.textContent='Now pick one more.';return}
+  var sums=D.map(function(d){return d[GK[G[0]]]+d[GK[G[1]]]});
+  var sorted=sums.slice().sort(function(a,b){return b-a}),cut=sorted[1];
+  var fit=[];
+  D.forEach(function(d,i){var n=$('.node[data-i="'+i+'"]',tri);if(sums[i]>=cut){n.classList.add('fit');fit.push(d.name)}else n.classList.add('dim')});
+  var lost=['R','S','F'].filter(function(x){return G.indexOf(x)<0})[0];
+  msg.textContent=(dropped?'Nobody gets all three, so '+GN[dropped]+' was dropped. ':'')+'Strongest on '+GN[G[0]]+' + '+GN[G[1]]+': '+fit.join(', ')+'. The price is '+GLOSS[lost]+'.';
+}
+
+/* table */
+var COLS=[{k:'n',l:'#'},{k:'name',l:'Design'},{k:'real',l:'Realistic'},{k:'safe',l:'Safe'},{k:'fast',l:'Fast & cheap'},{k:'blast',l:'Blast radius'}];
+function renderTable(){
+  var t=$('#cmpTable'),s=state.sort;
+  t.tHead.innerHTML='<tr>'+COLS.map(function(c){
+    var srt=s.k===c.k?(s.dir>0?'ascending':'descending'):'none';
+    var arr=s.k===c.k?(s.dir>0?'▲':'▼'):'▲';
+    return '<th scope="col" aria-sort="'+srt+'"><button data-k="'+c.k+'">'+c.l+'<span class="arr" aria-hidden="true">'+arr+'</span></button></th>'}).join('')+'</tr>';
+  var rows=D.map(function(d,i){return {d:d,i:i}}).sort(function(a,b){
+    var x=a.d[s.k],y=b.d[s.k];if(typeof x==='string')return x.localeCompare(y)*s.dir;return (x-y)*s.dir||a.i-b.i});
+  t.tBodies[0].innerHTML=rows.map(function(r){var d=r.d;
+    function m(v,b){return '<div class="mini'+(b?' b':'')+'"><div class="track"><div class="fill" style="width:'+(v/5*100)+'%"></div></div><span>'+v+'</span></div>'}
+    return '<tr data-i="'+r.i+'" class="'+(r.i===state.sel?'sel':'')+'"><td>'+d.n+'</td><td><button class="rowbtn" data-i="'+r.i+'" aria-pressed="'+(r.i===state.sel)+'">'+d.name+'</button><div class="note">'+d.tag+'</div></td><td>'+m(d.real)+'</td><td>'+m(d.safe)+'</td><td>'+m(d.fast)+'</td><td>'+m(d.blast,1)+'</td></tr>'}).join('');
+}
+$('#cmpTable').addEventListener('click',function(e){
+  var b=e.target.closest('th button');
+  if(b){var k=b.dataset.k;if(state.sort.k===k)state.sort.dir*=-1;else{state.sort.k=k;state.sort.dir=(k==='name'||k==='n'||k==='blast')?1:-1}renderTable();var nb=$('#cmpTable th button[data-k="'+k+'"]');if(nb)nb.focus();return}
+  var r=e.target.closest('tr[data-i]');if(r){select(+r.dataset.i);var rb=$('#cmpTable .rowbtn[data-i="'+r.dataset.i+'"]');if(rb)rb.focus()}
+});
+function setView(v){
+  $('#mapView').hidden=v!=='map';$('#tableView').hidden=v!=='table';
+  $('#viewMap').setAttribute('aria-pressed',String(v==='map'));$('#viewTable').setAttribute('aria-pressed',String(v==='table'));
+  $('#viewHint').textContent=v==='map'?'Tap a node, or use arrow keys.':'Sort by any column.';
+}
+$('#viewMap').addEventListener('click',function(){setView('map')});
+$('#viewTable').addEventListener('click',function(){setView('table')});
+select(3);
+
+/* ---------- quiz ---------- */
+var form=$('#quizForm');
+function val(n){var r=form.querySelector('input[name="'+n+'"]:checked');return r?r.value:null}
+function recommend(){
+  var fit=val('fit'),repo=val('repo'),budget=val('budget'),real=val('real'),box=$('#rec');
+  if(!(fit&&repo&&budget&&real)){box.classList.remove('ready');var left=['fit','repo','budget','real'].filter(function(n){return !val(n)}).length;box.innerHTML='<p class="note">'+left+' question'+(left>1?'s':'')+' to go.</p>';return}
+  var pick,why=[],notes=[];
+  if(real==='unit'){pick=0;why.push('You only need to prove a single service, so faked dependencies are enough for now.');notes.push('Add Ephemeral once changes start crossing service boundaries.')}
+  else if(real==='traffic'){pick=6;why.push('Only mirrored production traffic proves a change survives real inputs.');notes.push('Block every write and side effect, or send them to test storage.');notes.push('Run it as a final check on top of a primary sandbox, not instead of one.')}
+  else if(real==='infra'){if(budget==='generous'){pick=4;why.push('Real infrastructure means production’s own config, and you can afford the copies.');notes.push('Keep a small warm pool rather than one environment per engineer.')}else{pick=5;why.push('Full production twins are expensive. Borrowing shared services gets real dependencies cheaply.');notes.push('Shared data and queues mean your sandbox can break someone else’s. Tag requests carefully.')}}
+  else{ if(fit==='no'){if(budget==='generous'){pick=4;why.push('The stack won’t fit on one machine and budget allows a production twin.')}else{pick=5;why.push('The stack won’t fit on one machine, so run what you change and borrow the rest.');notes.push('Watch the blast radius: shared data and queues.')}}
+        else{pick=3;why.push('Cross-service checks on a stack that fits one machine: a fresh box per task is where teams running agents at scale have landed.');
+          if(fit==='trim')notes.push('Trim first: smaller data seeds and lighter stand-ins for the heaviest services.');}}
+  if(budget==='tight'&&(pick===3||pick===2||pick===4))notes.push('Sleep idle sandboxes, wake on push, and tear down when the PR closes.');
+  if(repo==='multi'){
+    if(pick===4||pick===5)notes.push('Many repos: link sandboxes by branch and pass one routing key through all of them.');
+    else if(pick===0)notes.push('Many repos: only the repo you’re changing matters here.');
+    else notes.push(budget==='tight'?'Many repos: build the one you’re changing and pull the rest from main’s published images.':'Many repos: clone them all on the task’s branch, or build one and pull the rest if starts get slow.');
+  }
+  var d=D[pick];
+  box.classList.add('ready');
+  box.innerHTML='<p class="note" style="margin:0 0 4px">Suggested design</p><h3>'+d.n+'. '+d.name+'</h3><p style="margin:6px 0 0">'+why.join(' ')+'</p>'+(notes.length?'<ul>'+li(notes)+'</ul>':'')+'<button class="btn primary" id="showRec" type="button">Show it on the map</button>';
+  $('#showRec').addEventListener('click',function(){setView('map');select(pick);document.getElementById('tradeoffs').scrollIntoView({behavior:RM?'auto':'smooth'});setTimeout(function(){focusNode(pick)},RM?0:500)});
+}
+form.addEventListener('change',recommend);
+
+/* ---------- pets vs cattle ---------- */
+var run=0;
+function wait(ms){return new Promise(function(r){setTimeout(r,RM?Math.min(ms,150):ms)})}
+function machine(name,cls){var m=document.createElement('div');m.className='machine'+(cls?' '+cls:'');m.innerHTML='<div class="mname">'+name+'</div><div class="lights"><i></i><i></i><i></i></div><div class="stat">healthy</div>';return m}
+function setM(m,cls,stat){m.classList.remove('sick','nurse');if(cls)m.classList.add(cls);$('.stat',m).textContent=stat}
+function addLog(ol,t,txt){var li=document.createElement('li');li.innerHTML='<span class="t">'+t+'</span><span>'+txt+'</span>';ol.appendChild(li)}
+function resetPets(){
+  run++;
+  var ps=$('#petStage'),cs=$('#cowStage');
+  $$('.machine',ps).forEach(function(m){m.remove()});$$('.machine',cs).forEach(function(m){m.remove()});
+  var p=machine('devbox-maria');p.id='petBox';ps.appendChild(p);
+  var c=machine('sandbox #4817');c.id='cowBox';cs.appendChild(c);
+  $('#petLog').innerHTML='';$('#cowLog').innerHTML='';$('#petClock').textContent='0 min';$('#cowClock').textContent='0 s';
+  $('#breakBtn').disabled=false;
+}
+async function petRun(id){
+  var m=$('#petBox'),ol=$('#petLog'),clk=$('#petClock');
+  var steps=[[0,'sick','sick','Tests hang on a database connection'],[6,'nurse','nursing','Restart Postgres. Still hanging.'],[19,'nurse','nursing','Clear caches, reinstall dependencies'],[41,'nurse','nursing','Find a stale migration from last week’s task'],[58,null,'healthy','Healthy again. Back to the actual task.']];
+  for(var i=0;i<steps.length;i++){if(id!==run)return;var s=steps[i];
+    if(i>0)await countTo(clk,steps[i-1][0],s[0],' min',900,id);
+    if(id!==run)return;setM(m,s[1],s[2]);addLog(ol,s[0]+'m',s[3]);}
+}
+async function cowRun(id){
+  var cs=$('#cowStage'),m=$('#cowBox'),ol=$('#cowLog'),clk=$('#cowClock');
+  setM(m,'sick','sick');addLog(ol,'0s','Tests hang on a database connection');
+  await wait(900);if(id!==run)return;
+  m.classList.add('gone');$('.stat',m).textContent='discarded';addLog(ol,'1s','Throw out #4817');clk.textContent='1 s';
+  await wait(600);if(id!==run)return;m.remove();
+  var n=machine('sandbox #4818','incoming');n.id='cowBox';cs.appendChild(n);$('.stat',n).textContent='booting from snapshot';
+  void n.offsetWidth;n.classList.remove('incoming');
+  await countTo(clk,1,10,' s',700,id);if(id!==run)return;
+  $('.stat',n).textContent='healthy';addLog(ol,'10s','#4818 up from the pre-warmed snapshot');
+  await wait(300);if(id!==run)return;addLog(ol,'10s','Back to the actual task.');
+}
+async function countTo(el,a,b,unit,ms,id){var steps=RM?1:Math.max(1,Math.min(20,b-a));for(var i=1;i<=steps;i++){if(id!==run)return;await wait(ms/steps);el.textContent=Math.round(a+(b-a)*i/steps)+unit}}
+$('#breakBtn').addEventListener('click',function(){
+  var cur=$('#petLog').children.length;if(cur){resetPets()}
+  var id=run;this.disabled=true;
+  Promise.all([petRun(id),cowRun(id)]).then(function(){if(id===run)$('#breakBtn').disabled=false});
+});
+$('#resetPets').addEventListener('click',resetPets);
+
+/* ---------- tabs ---------- */
+var tabs=$$('.tabs [role="tab"]');
+function openTab(t,focus){tabs.forEach(function(x){var on=x===t;x.setAttribute('aria-selected',String(on));x.tabIndex=on?0:-1;$('#'+x.getAttribute('aria-controls')).hidden=!on});if(focus)t.focus()}
+tabs.forEach(function(t,i){
+  t.addEventListener('click',function(){openTab(t)});
+  t.addEventListener('keydown',function(e){var j=null;if(e.key==='ArrowRight')j=(i+1)%tabs.length;else if(e.key==='ArrowLeft')j=(i-1+tabs.length)%tabs.length;else if(e.key==='Home')j=0;else if(e.key==='End')j=tabs.length-1;if(j!==null){e.preventDefault();openTab(tabs[j],true)}});
+});
+
+/* ---------- dependency graph ---------- */
+var CAP=32,SCALE=52;
+var N=[
+ {id:'web',l:'web app',lv:0,p:[],m:1,k:'svc'},
+ {id:'api',l:'api',lv:1,p:['web'],m:2,k:'svc'},{id:'auth',l:'auth',lv:1,p:['web'],m:1,k:'svc'},
+ {id:'bill',l:'billing',lv:2,p:['api'],m:2,k:'svc'},{id:'srch',l:'search',lv:2,p:['api'],m:2,k:'svc'},{id:'ntf',l:'notify',lv:2,p:['api'],m:1,k:'svc'},{id:'pg',l:'postgres',lv:2,p:['api','auth'],m:4,k:'db',db:1},
+ {id:'kafka',l:'kafka',lv:3,p:['bill','ntf'],m:4,k:'queue'},{id:'redis',l:'redis',lv:3,p:['auth'],m:1,k:'db'},{id:'es',l:'elastic',lv:3,p:['srch'],m:6,k:'heavy',db:1,stub:1,sl:'search stub'},{id:'pay',l:'pay fake',lv:3,p:['bill'],m:.5,k:'fake'},{id:'mail',l:'mail fake',lv:3,p:['ntf'],m:.5,k:'fake'},{id:'udb',l:'users db',lv:3,p:['auth'],m:3,k:'db',db:1},
+ {id:'ledger',l:'ledger',lv:4,p:['kafka'],m:3,k:'svc'},{id:'ml',l:'ml-ranker',lv:4,p:['es'],m:8,k:'heavy',stub:1,sl:'rank stub'},{id:'flags',l:'flags',lv:4,p:['redis'],m:.5,k:'svc'},{id:'wh',l:'warehouse',lv:4,p:['kafka'],m:7,k:'heavy',db:1,stub:1,sl:'wh stub'},{id:'wrk',l:'workers',lv:4,p:['kafka','udb'],m:3,k:'svc'}
+];
+var depth=0,lastDepth=0;
+function memOf(n){var seeds=$('#trimSeeds').checked,stubs=$('#trimStubs').checked;if(stubs&&n.stub)return .5;if(seeds&&n.db)return +(n.m*.35).toFixed(2);return n.m}
+function layout(){var by={},P={};N.forEach(function(n){(by[n.lv]=by[n.lv]||[]).push(n)});
+  Object.keys(by).forEach(function(lv){var row=by[lv],w=400/row.length;row.forEach(function(n,i){P[n.id]={x:w*(i+.5),y:26+lv*62,w:Math.min(76,w-8)}})});return P}
+var PP=layout();
+function drawGraph(){
+  var vis=N.filter(function(n){return n.lv<=depth}),stubs=$('#trimStubs').checked,h='<title id="graphTitle">Dependency graph: '+vis.length+' components across '+(depth+1)+' layers</title>';
+  vis.forEach(function(n){n.p.forEach(function(pid){var a=PP[pid],b=PP[n.id];h+='<path class="g-edge" d="M'+a.x+' '+(a.y+11)+'C'+a.x+' '+(a.y+38)+' '+b.x+' '+(b.y-38)+' '+b.x+' '+(b.y-11)+'"/>'})});
+  vis.forEach(function(n){var p=PP[n.id],isStub=stubs&&n.stub,cls='g-node '+(isStub?'stub':n.k)+(n.lv>lastDepth?' new':'');
+    h+='<g class="'+cls+'"><rect x="'+(p.x-p.w/2)+'" y="'+(p.y-11)+'" width="'+p.w+'" height="22" rx="'+(n.k==='queue'?11:6)+'"/><text x="'+p.x+'" y="'+(p.y+3.8)+'">'+(isStub?n.sl:n.l)+'</text></g>'});
+  $('#graph').innerHTML=h;
+  var total=vis.reduce(function(s,n){return s+memOf(n)},0);
+  var f=$('#mfill');f.style.width=Math.min(100,total/SCALE*100)+'%';f.classList.toggle('over',total>CAP);
+  $('#mcap').style.left=(CAP/SCALE*100)+'%';
+  var msg=$('#meterMsg'),t=total.toFixed(1).replace(/\.0$/,'');
+  msg.className='meter-msg '+(total>CAP?'bad':'good');
+  msg.textContent=total>CAP?t+' GB needed: '+(total-CAP).toFixed(1).replace(/\.0$/,'')+' GB more than one machine has. Try the trims.':t+' GB of 32 GB. '+(depth<4?'Fits, for now.':'Fits on one machine.');
+  $('#growBtn').disabled=depth>=4;
+  lastDepth=depth;
+}
+$('#growBtn').addEventListener('click',function(){if(depth<4){depth++;drawGraph()}});
+$('#shrinkBtn').addEventListener('click',function(){depth=0;lastDepth=0;drawGraph()});
+$('#trimSeeds').addEventListener('change',function(){lastDepth=depth;drawGraph()});
+$('#trimStubs').addEventListener('change',function(){lastDepth=depth;drawGraph()});
+drawGraph();
+
+/* ---------- multi-repo ---------- */
+function repoBox(x,y,w,name,line2,cls){return '<rect class="repo '+cls+'" x="'+x+'" y="'+y+'" width="'+w+'" height="56" rx="8"/><text x="'+(x+w/2)+'" y="'+(y+24)+'" text-anchor="middle" class="t-b" font-size="12">'+name+'</text><text x="'+(x+w/2)+'" y="'+(y+42)+'" text-anchor="middle" class="t-s'+(cls==='edit'?' t-m':'')+'">'+line2+'</text>'}
+var PAT={
+ all:{text:'One sandbox checks out every repo on the task’s branch, so the agent can change any of them. The most flexible pattern, and the slowest to start. Ona and GitHub Codespaces both support it.',
+  facts:[['Start-up','Slowest'],['Can change','Any repo'],['Seen in','Ona, Codespaces']],
+  svg:'<svg viewBox="0 0 400 150" role="img" aria-label="One sandbox containing three repos, all on the task branch"><rect class="sbx" x="6" y="8" width="388" height="136" rx="14"/><text x="22" y="32" font-size="12" class="t-b">One sandbox</text><text x="378" y="32" text-anchor="end" class="t-s t-m">branch feat/refunds</text>'+repoBox(22,58,112,'web','feat/refunds','edit')+repoBox(144,58,112,'api','feat/refunds','edit')+repoBox(266,58,112,'billing','feat/refunds','edit')+'</svg>'},
+ one:{text:'Build the repo you’re changing from source, and run the others from the images they last published from main. Fast and cheap, but only one repo can change per task.',
+  facts:[['Start-up','Fast'],['Can change','One repo'],['Cost','Low']],
+  svg:'<svg viewBox="0 0 400 150" role="img" aria-label="One sandbox: api built from source, web and billing pulled as images from main"><rect class="sbx" x="6" y="8" width="388" height="136" rx="14"/><text x="22" y="32" font-size="12" class="t-b">One sandbox</text>'+repoBox(22,58,112,'web','image from main','img')+repoBox(144,58,112,'api','built from source','edit')+repoBox(266,58,112,'billing','image from main','img')+'</svg>'},
+ link:{text:'Each repo’s PR gets its own sandbox. A shared branch name groups them, and one routing key carries requests through all of them. A PR number from a common repo works as the key too.',
+  facts:[['Start-up','Per PR, in parallel'],['Can change','Any repo, one PR each'],['Needs','Routing that honors the key']],
+  svg:'<svg viewBox="0 0 400 168" role="img" aria-label="Three sandboxes, one per pull request, linked by a shared routing key"><defs><marker id="ra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--steel)"/></marker></defs>'+
+   [[6,'web','PR #211'],[138,'api','PR #87'],[270,'billing','PR #34']].map(function(r){return '<rect class="sbx" x="'+r[0]+'" y="8" width="124" height="112" rx="12"/><text x="'+(r[0]+62)+'" y="28" text-anchor="middle" class="t-s">'+r[2]+'</text>'+repoBox(r[0]+10,40,104,r[1],'feat/refunds','edit')}).join('')+
+   '<path d="M14 142H386" stroke="var(--steel)" stroke-width="2.4" marker-end="url(#ra)" fill="none"/><circle cx="68" cy="142" r="4" fill="var(--steel)"/><circle cx="200" cy="142" r="4" fill="var(--steel)"/><circle cx="332" cy="142" r="4" fill="var(--steel)"/><line x1="68" y1="120" x2="68" y2="138" stroke="var(--steel)" stroke-dasharray="2 2"/><line x1="200" y1="120" x2="200" y2="138" stroke="var(--steel)" stroke-dasharray="2 2"/><line x1="332" y1="120" x2="332" y2="138" stroke="var(--steel)" stroke-dasharray="2 2"/><text x="200" y="162" text-anchor="middle" class="t-m" style="fill:var(--steel)">x-route: feat/refunds</text></svg>'}
+};
+function setPat(k){var p=PAT[k];press($$('[data-pat]'),function(b){return b.dataset.pat===k});$('#patSvg').innerHTML=p.svg;$('#patText').textContent=p.text;
+  $('#patFacts').innerHTML=p.facts.map(function(f){return '<div>'+f[0]+'<b>'+f[1]+'</b></div>'}).join('')}
+$$('[data-pat]').forEach(function(b){b.addEventListener('click',function(){setPat(b.dataset.pat)})});
+setPat('all');
+
+/* ---------- cost ---------- */
+var PUSH=[0,1.5,3,9,26,27.5,49],MERGE=52,HRS=72;
+function X(h){return 14+h*(372/HRS)}
+function money(v){return '$'+Math.round(v).toLocaleString('en-US')}
+function drawCost(){
+  var sleep=$('#polSleep').checked,wake=$('#polWake').checked,tear=$('#polTear').checked,pack=$('#polPack').checked,n=+$('#prCount').value;
+  $('#prOut').textContent=n;
+  var end=tear?MERGE:HRS,segs=[],awake=true,start=0,last=0,missed=[];
+  for(var i=1;i<PUSH.length;i++){var p=PUSH[i];if(p>end)break;
+    if(awake&&sleep&&p>last+1){segs.push([start,last+1]);awake=false}
+    if(!awake){if(wake){awake=true;start=p}else{missed.push(p);continue}}
+    last=p;}
+  if(awake)segs.push([start,sleep?Math.min(last+1,end):end]);
+  var hours=segs.reduce(function(s,g){return s+(g[1]-g[0])},0);
+  var rate=pack?0.70:1.20,cost=hours*rate*n,base=HRS*1.20*n,saved=Math.round((1-cost/base)*100);
+  var s='';
+  s+='<line x1="'+X(0)+'" y1="58" x2="'+X(HRS)+'" y2="58" stroke="var(--line)" stroke-width="2"/>';
+  if(tear)s+='<rect x="'+X(MERGE)+'" y="44" width="'+(X(HRS)-X(MERGE))+'" height="28" fill="var(--sunk)"/><text x="'+((X(MERGE)+X(HRS))/2)+'" y="62" text-anchor="middle" class="t-s">torn down</text>';
+  if(sleep){var prev=0;segs.concat([[end,end]]).forEach(function(g){if(g[0]>prev+.01)s+='<line x1="'+X(prev)+'" y1="58" x2="'+X(g[0])+'" y2="58" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 4"/>';prev=g[1]});}
+  segs.forEach(function(g){s+='<rect x="'+X(g[0])+'" y="47" width="'+Math.max(2,X(g[1])-X(g[0]))+'" height="22" rx="4" fill="'+(pack?'var(--steel)':'var(--sand)')+'"/>'});
+  PUSH.forEach(function(p){if(p>HRS)return;var miss=missed.indexOf(p)>=0,after=p>end;var c=miss?'var(--blast)':(after?'var(--line)':'var(--ink)');
+    s+='<path d="M'+(X(p)-4.5)+' 30L'+(X(p)+4.5)+' 30L'+X(p)+' 38z" fill="'+c+'"/>'});
+  s+='<text x="'+X(0)+'" y="22" class="t-s">pushes</text>';
+  s+='<line x1="'+X(MERGE)+'" y1="28" x2="'+X(MERGE)+'" y2="80" stroke="var(--ok)" stroke-width="2"/><text x="'+X(MERGE)+'" y="22" text-anchor="middle" class="t-s" style="fill:var(--ok)!important">PR merged</text>';
+  [0,24,48,72].forEach(function(h){s+='<text x="'+X(h)+'" y="98" text-anchor="'+(h===0?'start':h===72?'end':'middle')+'" class="t-s">'+(h===0?'open':h+' h')+'</text>'});
+  s+='<rect x="'+X(0)+'" y="106" width="10" height="8" rx="2" fill="'+(pack?'var(--steel)':'var(--sand)')+'"/><text x="'+(X(0)+14)+'" y="114" class="t-s">awake, billing</text>';
+  if(sleep)s+='<line x1="'+(X(0)+110)+'" y1="110" x2="'+(X(0)+128)+'" y2="110" stroke="var(--muted)" stroke-width="2" stroke-dasharray="3 4"/><text x="'+(X(0)+132)+'" y="114" class="t-s">asleep</text>';
+  $('#costSvg').innerHTML='<title id="costTitle">One sandbox over 72 hours: awake '+hours.toFixed(1)+' hours</title>'+s;
+  $('#cAwake').textContent=(Math.round(hours*10)/10)+' h';$('#cCost').textContent=money(cost);$('#cSaved').textContent=saved+'%';
+  var m=$('#costMsg');
+  if(missed.length){m.className='meter-msg bad';m.textContent=missed.length+' push'+(missed.length>1?'es':'')+' found the sandbox asleep. Without wake-on-push, someone has to wake it by hand.'}
+  else if(!sleep&&!tear&&!pack){m.className='meter-msg';m.textContent='Always on: '+money(base)+' for '+n+' PRs over three days, most of it idle.'}
+  else{m.className='meter-msg good';m.textContent='Versus always on: '+money(base)+'.'}
+}
+$$('.pol').forEach(function(c){c.addEventListener('change',drawCost)});
+$('#prCount').addEventListener('input',drawCost);
+drawCost();
+
+/* ---------- freshness ---------- */
+function drawFresh(){
+  var hrs=+form2val(),rate=+$('#mergeRate').value;$('#mergeOut').textContent=rate;
+  var worst=rate*hrs/24,avg=worst/2,show=Math.min(30,Math.max(0,Math.round(worst))),total=34,s='';
+  var gap=360/total,snapI=total-show-1;
+  s+='<line x1="20" y1="44" x2="'+(20+gap*(total-1))+'" y2="44" stroke="var(--line)" stroke-width="2"/>';
+  for(var i=0;i<total;i++){var x=20+i*gap,after=i>snapI;
+    s+='<circle cx="'+x+'" cy="44" r="4" fill="'+(after?'var(--surface)':'var(--muted)')+'" stroke="'+(after?'var(--blast)':'var(--muted)')+'" stroke-width="1.5"/>'}
+  var sx=20+snapI*gap;
+  s+='<line x1="'+sx+'" y1="20" x2="'+sx+'" y2="70" stroke="var(--steel)" stroke-width="2"/><text x="'+sx+'" y="14" text-anchor="'+(sx>330?'end':sx<60?'start':'middle')+'" class="t-s" style="fill:var(--steel)!important">snapshot</text>';
+  s+='<path d="M'+sx+' 70C'+sx+' 98 '+(sx+20)+' 100 '+(sx+40)+' 100H372" fill="none" stroke="var(--ok)" stroke-width="2"/><circle cx="380" cy="100" r="7" fill="var(--ok)"/>';
+  s+='<text x="368" y="122" text-anchor="end" class="t-s">your change, always current</text>';
+  s+='<text x="20" y="30" class="t-s">main</text>';
+  if(show>0)s+='<text x="'+(20+gap*(total-1))+'" y="64" text-anchor="end" class="t-s" style="fill:var(--blast)!important">missing from your sandbox</text>';
+  $('#freshSvg').innerHTML='<title id="freshTitle">Up to '+Math.round(worst)+' merges to main are missing from the sandbox</title>'+s;
+  var w=Math.round(worst),a=Math.round(avg);
+  $('#freshOut').textContent=w<1?'Less than one merge behind main.':'Up to '+w.toLocaleString('en-US')+' merge'+(w===1?'':'s')+' behind main.';
+  $('#freshSub').textContent=w<1?'At this rate the snapshot is effectively current.':'About '+a.toLocaleString('en-US')+' on average. Any of them could be the change your agent’s work collides with.'+(worst>30?' The diagram shows the first 30.':'');
+}
+function form2val(){var r=$('#freqOpts input:checked');return r?r.value:'0.5'}
+$('#freqOpts').addEventListener('change',drawFresh);$('#mergeRate').addEventListener('input',drawFresh);
+drawFresh();
+
+/* ---------- seeded scenarios ---------- */
+var SC={
+ huge:{p:'An org with 12,000 members across 40 teams and three years of invoices.',t:'scenario/large-org',c:[['POST','/api/orgs','{ plan: "enterprise" }'],['POST','/api/orgs/:id/members','× 12,000, batched'],['POST','/api/teams','× 40'],['POST','/api/invoices/backfill','{ years: 3 }']]},
+ trial:{p:'A team whose trial ended yesterday, with one admin and a declined card.',t:'scenario/expired-trial',c:[['POST','/api/orgs','{ plan: "trial" }'],['POST','/api/orgs/:id/users','{ role: "admin" }'],['POST','/api/billing/cards','{ test_card: "declined" }'],['POST','/api/dev/clock','{ trial_ends: "-1d" }']]},
+ field:{p:'A user who signed up before display names existed, so the field is empty.',t:'scenario/legacy-user',c:[['POST','/api/users','{ display_name: null }'],['POST','/api/dev/backdate','{ created: "2019-03-01" }']]}
+};
+function setScen(k){var s=SC[k];press($$('.scen'),function(b){return b.dataset.s===k});
+  $('#seed').innerHTML='<div class="step"><span class="sk">Prompt, in plain English</span>“'+s.p+'”</div><div class="step"><span class="sk">Saved as a reusable template</span><code>'+s.t+'</code></div><div class="step"><span class="sk">Created through the product’s own APIs</span><pre>'+s.c.map(function(c){return '<span class="m">'+c[0]+'</span> '+c[1]+'  '+c[2].replace(/</g,'&lt;')}).join('\n')+'</pre></div>'}
+$$('.scen').forEach(function(b){b.addEventListener('click',function(){setScen(b.dataset.s)})});
+setScen('huge');
+
+/* ---------- roles ---------- */
+var RO={
+ admin:['Ada Admin','admin@acme.test',['Manage billing','Delete the org','Invite and remove members'],[]],
+ viewer:['Vic Viewer','viewer@acme.test',['Read dashboards'],['Edit settings','Manage billing']],
+ new:['Nia New','new@acme.test',['See the onboarding checklist'],['Existing projects (none yet)']]
+};
+function setRole(k){var r=RO[k];press($$('.role'),function(b){return b.dataset.r===k});
+  $('#roleOut').innerHTML='Signed in as <b>'+r[0]+'</b> <span class="mono note">'+r[1]+'</span><ul>'+r[2].map(function(x){return '<li>'+x+'</li>'}).join('')+r[3].map(function(x){return '<li class="no-li">'+x+'</li>'}).join('')+'</ul><p class="note" style="margin:6px 0 0">No SSO, no captcha, password service mocked.</p>'}
+$$('.role').forEach(function(b){b.addEventListener('click',function(){setRole(b.dataset.r)})});
+setRole('admin');
+
+/* ---------- receipts ---------- */
+function shot(lbl,kind){var inner=kind===0?'<rect x="8" y="16" width="64" height="6" rx="2" fill="var(--line)"/><rect x="8" y="28" width="44" height="6" rx="2" fill="var(--line)"/><rect x="8" y="44" width="34" height="12" rx="3" fill="var(--blast)"/>':kind===1?'<rect x="10" y="12" width="60" height="38" rx="4" fill="var(--surface)" stroke="var(--ink)"/><rect x="16" y="20" width="46" height="5" rx="2" fill="var(--line)"/><rect x="16" y="38" width="22" height="8" rx="2" fill="var(--blast)"/><rect x="42" y="38" width="22" height="8" rx="2" fill="var(--line)"/>':'<rect x="8" y="14" width="64" height="12" rx="3" fill="var(--blast-soft)" stroke="var(--blast)"/><rect x="8" y="34" width="50" height="6" rx="2" fill="var(--line)"/><rect x="8" y="46" width="40" height="6" rx="2" fill="var(--line)"/>';
+  return '<div class="shot"><svg viewBox="0 0 80 60" aria-hidden="true"><rect width="80" height="60" fill="var(--sunk)"/><rect width="80" height="8" fill="var(--line)"/>'+inner+'</svg><p>'+lbl+'</p></div>'}
+var RP={
+ shots:'<div class="shots">'+shot('Settings, danger zone',0)+shot('Confirm dialog',1)+shot('Blocked: 2 unpaid invoices',2)+'</div>',
+ api:'<table><thead><tr><th>Call</th><th>Status</th></tr></thead><tbody><tr><td class="mono">DELETE /api/orgs/demo-182</td><td class="st2">409</td></tr><tr><td class="mono">POST /api/invoices/pay</td><td class="st2">200</td></tr><tr><td class="mono">DELETE /api/orgs/demo-182</td><td class="st2">204</td></tr></tbody></table>',
+ logs:'<pre>12:04:11 org.delete blocked org=demo-182 reason=unpaid_invoices count=2\n12:04:19 invoice.paid id=inv_9 test_card=visa\n12:04:23 org.delete ok org=demo-182 (sandbox)</pre>',
+ rows:'<table><thead><tr><th>Table</th><th>Read</th><th>Written</th></tr></thead><tbody><tr><td class="mono">orgs</td><td>1</td><td>1 deleted</td></tr><tr><td class="mono">invoices</td><td>2</td><td>2 updated</td></tr><tr><td class="mono">audit_log</td><td>0</td><td>3 inserted</td></tr></tbody></table>'
+};
+var rTab='shots';
+function renderPR(withR){
+  press([$('#prYes')],function(){return withR});press([$('#prNo')],function(){return !withR});
+  var body=$('#prBody'),rv=$('#prReviewer');
+  if(!withR){body.innerHTML='<p style="margin:0">Added a check that blocks deleting an org with unpaid invoices. All checks pass.</p>';
+    rv.className='reviewer bad';rv.textContent='Reviewer: no way to tell if this works without pulling the branch and running it.';return}
+  body.innerHTML='<p style="margin:0">Added a check that blocks deleting an org with unpaid invoices. Validated in <span class="mono">sandbox #4818</span> as Ada Admin on a seeded org with two unpaid invoices.</p>'+
+   '<div class="rtabs" role="tablist" aria-label="Receipts">'+[['shots','Screenshots'],['api','API calls'],['logs','Logs'],['rows','Rows']].map(function(t){return '<button role="tab" data-rt="'+t[0]+'" aria-selected="'+(t[0]===rTab)+'" tabindex="'+(t[0]===rTab?0:-1)+'">'+t[1]+'</button>'}).join('')+'</div><div class="rpanel" role="tabpanel">'+RP[rTab]+'</div>';
+  rv.className='reviewer good';rv.textContent='Reviewer: skimmed it in a minute. The deletion only went through after the invoices were paid, and it deleted a sandbox org.';
+  var rts=$$('[data-rt]',body);
+  rts.forEach(function(b,i){b.addEventListener('click',function(){rTab=b.dataset.rt;renderPR(true);$('[data-rt="'+rTab+'"]').focus()});
+    b.addEventListener('keydown',function(e){var j=null;if(e.key==='ArrowRight')j=(i+1)%rts.length;if(e.key==='ArrowLeft')j=(i-1+rts.length)%rts.length;if(j!==null){e.preventDefault();rTab=rts[j].dataset.rt;renderPR(true);$('[data-rt="'+rTab+'"]').focus()}})});
+}
+$('#prYes').addEventListener('click',function(){renderPR(true)});$('#prNo').addEventListener('click',function(){renderPR(false)});
+renderPR(true);
+
+/* ---------- checklist ---------- */
+var saved={};try{saved=JSON.parse(store.get('sbx-checks')||'{}')||{}}catch(e){saved={}}
+var boxes=$$('#checks input');
+boxes.forEach(function(b){b.checked=!!saved[b.dataset.k];b.addEventListener('change',updChecks)});
+function updChecks(){var n=0,o={};boxes.forEach(function(b){o[b.dataset.k]=b.checked;if(b.checked)n++;b.closest('li').classList.toggle('done',b.checked)});
+  store.set('sbx-checks',JSON.stringify(o));
+  $('#pfill').style.width=(n/6*100)+'%';$('#pbar').setAttribute('aria-valuenow',n);$('#ptext').textContent=n+' of 6';
+  $('#doneMsg').textContent=n===6?'All six done. Now keep reading sessions: the list never quite empties.':''}
+updChecks();
+
+/* ---------- nav highlight ---------- */
+if('IntersectionObserver' in window){
+  var links=$$('.nav a');
+  var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.setAttribute('aria-current',String(a.getAttribute('href')==='#'+e.target.id))})}})},{rootMargin:'-45% 0px -50% 0px'});
+  $$('section.block').forEach(function(s){io.observe(s)});
+}
+})();
+</script>
+</body>
+</html>
