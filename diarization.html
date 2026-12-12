@@ -1,0 +1,1418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VBx explained — Bayesian HMM clustering of x-vectors for speaker diarization</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script>
+window.MathJax = {
+  tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']], processEscapes: true },
+  svg: { fontCache: 'global' },
+  options: { enableMenu: false, skipHtmlTags: ['script','noscript','style','textarea','pre','code'] },
+  startup: { typeset: true }
+};
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.js"></script>
+<style>
+:root {
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color-scheme: light;
+  --bg: #F3F5F8; --surface: #FFFFFF; --surface-2: #E9EDF3; --ink: #182033; --muted: #5A6476; --line: #D5DBE5; --line-strong: #B9C2D0;
+  --vbx: #4A52C7; --vbx-soft: #E4E6F8; --ext: #10897B; --ext-soft: #DCF2EE; --plda: #B27617; --plda-soft: #F6ECD3; --ahc: #5878AE; --ahc-soft: #E2E9F4; --front: #6E7A8C; --front-soft: #E8ECF1;
+  --spkA: #2C7BD4; --spkB: #E07A2B; --spkC: #8B4FC0; --spkD: #2E9E6B; --spkE: #C6446F; --spkX: #9AA3B2;
+  --miss: #CF3F57; --fa: #E59A2D; --conf: #7D5AAB; --ok: #3B9B6A; --sil: #C9D0DB;
+  --shadow: 0 1px 2px rgba(20,30,60,.06), 0 8px 24px -16px rgba(20,30,60,.25);
+  --radius: 10px; --radius-sm: 6px;
+  --font-body: "Atkinson Hyperlegible", "Helvetica Neue", Arial, sans-serif;
+  --font-head: "Fraunces", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --bg: #111621; --surface: #1A2130; --surface-2: #222B3C; --ink: #E7ECF4; --muted: #A5AFBF; --line: #2D3749; --line-strong: #43506A;
+  --vbx: #8B91F0; --vbx-soft: #262C56; --ext: #3DC1B0; --ext-soft: #153C38; --plda: #E2A83E; --plda-soft: #3E3015; --ahc: #8FAEE0; --ahc-soft: #22304A; --front: #A3AEBF; --front-soft: #26303F;
+  --spkA: #5A9DEB; --spkB: #F09549; --spkC: #B37BE3; --spkD: #4DBE88; --spkE: #E66A92; --spkX: #717B8B;
+  --miss: #F06A80; --fa: #F2B24F; --conf: #A98BD6; --ok: #58C48A; --sil: #3A4559;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.6);
+} }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111621; --surface: #1A2130; --surface-2: #222B3C; --ink: #E7ECF4; --muted: #A5AFBF; --line: #2D3749; --line-strong: #43506A;
+  --vbx: #8B91F0; --vbx-soft: #262C56; --ext: #3DC1B0; --ext-soft: #153C38; --plda: #E2A83E; --plda-soft: #3E3015; --ahc: #8FAEE0; --ahc-soft: #22304A; --front: #A3AEBF; --front-soft: #26303F;
+  --spkA: #5A9DEB; --spkB: #F09549; --spkC: #B37BE3; --spkD: #4DBE88; --spkE: #E66A92; --spkX: #717B8B;
+  --miss: #F06A80; --fa: #F2B24F; --conf: #A98BD6; --ok: #58C48A; --sil: #3A4559;
+  --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px -16px rgba(0,0,0,.6);
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { }
+@media (prefers-reduced-motion: reduce) { html {  } *, *::before, *::after { transition: none !important; animation: none !important; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 17px; line-height: 1.6; -webkit-font-smoothing: antialiased; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 50; background: var(--surface); }
+h1, h2, h3, h4 { font-family: var(--font-head); font-weight: 600; line-height: 1.15; margin: 0 0 .5em; letter-spacing: -.005em; }
+h1 { font-size: clamp(2.1rem, 5vw, 3.6rem); font-weight: 700; }
+h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); margin-top: 0; }
+h3 { font-size: 1.35rem; margin-top: 2.2rem; }
+h4 { font-size: 1.1rem; margin-top: 1.6rem; font-family: var(--font-body); font-weight: 700; }
+p { margin: 0 0 1em; }
+a { color: var(--vbx); }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+code { background: var(--surface-2); padding: .1em .35em; border-radius: 4px; }
+strong { font-weight: 700; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--vbx); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- nav ---- */
+nav.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 40; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+nav.top .inner { max-width: 1160px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; gap: 14px; height: 56px; }
+nav.top .brand { font-family: var(--font-head); font-weight: 700; font-size: 1.05rem; white-space: nowrap; }
+nav.top .brand small { font-family: var(--font-body); font-weight: 400; color: var(--muted); margin-left: 6px; }
+nav.top .links { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; flex: 1; -webkit-overflow-scrolling: touch; }
+nav.top .links::-webkit-scrollbar { display: none; }
+nav.top .links a { text-decoration: none; color: var(--muted); font-size: .9rem; padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+nav.top .links a.active { background: var(--vbx-soft); color: var(--ink); }
+nav.top .links a:hover { color: var(--ink); }
+nav.top .theme { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: .85rem; white-space: nowrap; }
+nav.top .progress { height: 3px; background: var(--line); }
+nav.top .progress > div { height: 100%; width: 0; background: var(--vbx); transition: width .1s linear; }
+
+/* ---- layout ---- */
+.wrap { max-width: 1160px; margin: 0 auto; padding: 0 20px; }
+.prose { max-width: 72ch; }
+section.sec { padding: 64px 0 24px; border-top: 1px solid var(--line); }
+section.sec:first-of-type { border-top: 0; }
+.sec-kicker { color: var(--muted); font-size: .95rem; margin-bottom: 6px; }
+.sec-kicker b { color: var(--vbx); font-weight: 700; }
+.wide { max-width: 1120px; }
+.fig { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; margin: 22px 0 28px; box-shadow: var(--shadow); }
+.fig figcaption, .caption { color: var(--muted); font-size: .9rem; margin-top: 10px; line-height: 1.5; }
+.src { display: inline-block; font-size: .78rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 9px; vertical-align: middle; margin-left: 6px; background: var(--surface); }
+.note { border-left: 4px solid var(--plda); background: var(--plda-soft); padding: 12px 16px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin: 18px 0; font-size: .97rem; }
+.note.bg { border-color: var(--front); background: var(--front-soft); }
+.note.crit { border-color: var(--miss); background: color-mix(in srgb, var(--miss) 12%, var(--surface)); }
+.note.vbx { border-color: var(--vbx); background: var(--vbx-soft); }
+.tag { display: inline-block; font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; vertical-align: middle; }
+.tag.art { background: var(--vbx-soft); color: var(--ink); }
+.tag.toy { background: var(--plda-soft); color: var(--ink); }
+.tag.bgk { background: var(--front-soft); color: var(--ink); }
+.tag.mine { background: color-mix(in srgb, var(--miss) 14%, var(--surface)); color: var(--ink); }
+.def { border-bottom: 1px dashed var(--line-strong); cursor: help; }
+table.t { border-collapse: collapse; width: 100%; font-size: .9rem; }
+table.t th, table.t td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.t th { color: var(--muted); font-weight: 700; font-size: .82rem; }
+table.t td.num, table.t th.num { text-align: right; font-family: var(--font-mono); font-size: .85rem; }
+table.t tr.hl td { background: var(--vbx-soft); font-weight: 700; }
+.scroll-x { overflow-x: auto; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 18px; }
+.eq { margin: 10px 0 4px; padding: 14px 16px; background: var(--surface-2); border-radius: var(--radius-sm); overflow-x: auto; font-size: 1.02rem; }
+.eq-expl { color: var(--muted); font-size: .95rem; margin: 6px 0 18px; padding-left: 16px; border-left: 3px solid var(--line-strong); }
+.eq-expl b { color: var(--ink); }
+.swatches { display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: .88rem; color: var(--muted); margin: 8px 0; }
+.sw { display: inline-flex; align-items: center; gap: 6px; }
+.sw i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.btn { border: 1px solid var(--line-strong); background: var(--surface); border-radius: 8px; padding: 7px 14px; cursor: pointer; font-size: .92rem; }
+.btn:hover { background: var(--surface-2); }
+.btn.primary { background: var(--vbx); color: #fff; border-color: var(--vbx); }
+.btn.primary:hover { filter: brightness(1.08); }
+.btn[disabled] { opacity: .45; cursor: default; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; margin: 8px 0 14px; }
+.ctl { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; color: var(--muted); min-width: 150px; }
+.ctl input[type=range] { width: 100%; accent-color: var(--vbx); }
+.ctl .val { color: var(--ink); font-family: var(--font-mono); font-size: .82rem; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; font-size: .9rem; cursor: pointer; }
+.toggle input { accent-color: var(--vbx); width: 18px; height: 18px; }
+.svgbox { width: 100%; overflow-x: auto; }
+.svgbox svg { display: block; max-width: 100%; height: auto; }
+.tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--bg); font-size: .82rem; padding: 6px 10px; border-radius: 6px; z-index: 60; opacity: 0; transition: opacity .1s; max-width: 260px; line-height: 1.4; }
+.tip.on { opacity: 1; }
+
+/* ---- hero ---- */
+.hero { padding: 48px 0 28px; }
+.hero .lede { font-size: 1.2rem; color: var(--muted); max-width: 60ch; }
+.hero .meta { font-size: .9rem; color: var(--muted); margin-top: 18px; }
+.hero-fig { margin-top: 26px; }
+.legend-line { display: flex; flex-wrap: wrap; gap: 10px 18px; font-size: .85rem; color: var(--muted); margin-top: 8px; }
+
+/* ---- architecture diagram ---- */
+.arch { display: flex; flex-direction: column; gap: 0; }
+.arch-row { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.blk { flex: 1 1 150px; min-width: 150px; border: 2px solid var(--line-strong); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); cursor: pointer; text-align: left; transition: transform .12s, box-shadow .12s; position: relative; }
+.blk:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.blk.open { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent); }
+.blk .nm { font-weight: 700; font-size: .95rem; display: flex; align-items: center; gap: 8px; }
+.blk .nm::before { content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--c); flex: none; }
+.blk .io { font-family: var(--font-mono); font-size: .76rem; color: var(--muted); margin-top: 4px; }
+.blk[data-c=front] { --c: var(--front); } .blk[data-c=ext] { --c: var(--ext); } .blk[data-c=plda] { --c: var(--plda); } .blk[data-c=ahc] { --c: var(--ahc); } .blk[data-c=vbx] { --c: var(--vbx); }
+.blk[data-c=vbx] { border-color: var(--vbx); } .blk[data-c=ext] { border-color: var(--ext); } .blk[data-c=plda] { border-color: var(--plda); } .blk[data-c=ahc] { border-color: var(--ahc); }
+.arch-stage { border-radius: var(--radius); padding: 12px; margin-bottom: 10px; border: 1px dashed var(--line-strong); }
+.arch-stage > .lbl { font-size: .8rem; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.arch-stage[data-c=front] { background: var(--front-soft); } .arch-stage[data-c=ext] { background: var(--ext-soft); } .arch-stage[data-c=plda] { background: var(--plda-soft); } .arch-stage[data-c=ahc] { background: var(--ahc-soft); } .arch-stage[data-c=vbx] { background: var(--vbx-soft); }
+.arrow { text-align: center; color: var(--muted); font-size: 1.2rem; line-height: 1; margin: 2px 0 8px; }
+.detail { border: 1px solid var(--line); border-left: 5px solid var(--c, var(--vbx)); border-radius: var(--radius-sm); background: var(--surface); padding: 14px 18px; margin-top: 12px; display: none; }
+.detail.on { display: block; }
+.detail h4 { margin-top: 0; }
+.detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: .93rem; margin: 10px 0; }
+.detail dt { color: var(--muted); font-weight: 700; }
+.detail dd { margin: 0; }
+.detail[data-c=front] { --c: var(--front); } .detail[data-c=ext] { --c: var(--ext); } .detail[data-c=plda] { --c: var(--plda); } .detail[data-c=ahc] { --c: var(--ahc); } .detail[data-c=vbx] { --c: var(--vbx); }
+
+/* ---- step-through ---- */
+.steps { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.steps button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: .85rem; color: var(--muted); }
+.steps button.cur { background: var(--vbx); color: #fff; border-color: var(--vbx); }
+.step-text { min-height: 72px; font-size: .97rem; margin: 10px 0 6px; }
+.stepnav { display: flex; gap: 8px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.rttm { font-family: var(--font-mono); font-size: .78rem; background: var(--surface-2); padding: 10px 12px; border-radius: var(--radius-sm); white-space: pre; overflow-x: auto; line-height: 1.5; }
+
+/* ---- demo panels ---- */
+.demo-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; }
+@media (max-width: 820px) { .demo-grid { grid-template-columns: 1fr; } }
+.panel { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); }
+.panel h5 { margin: 0 0 6px; font-size: .85rem; color: var(--muted); font-weight: 700; }
+.stat { font-family: var(--font-mono); font-size: .82rem; color: var(--muted); }
+.pibars { display: flex; gap: 6px; align-items: flex-end; height: 70px; }
+.pibars div { flex: 1; border-radius: 4px 4px 0 0; position: relative; min-height: 2px; }
+.pibars div span { position: absolute; top: -18px; left: 0; right: 0; text-align: center; font-size: .72rem; font-family: var(--font-mono); color: var(--muted); }
+
+/* ---- DER demo ---- */
+.der-bar { display: flex; height: 26px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); margin: 10px 0 6px; }
+.der-bar div { height: 100%; transition: width .2s; }
+.der-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+.der-stats div { background: var(--surface-2); border-radius: var(--radius-sm); padding: 8px 10px; font-size: .85rem; }
+.der-stats b { display: block; font-family: var(--font-mono); font-size: 1.05rem; }
+
+/* ---- results charts ---- */
+.chart-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.chart-tabs button { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: .85rem; color: var(--muted); }
+.chart-tabs button.cur { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* ---- glossary / takeaways ---- */
+.gloss { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px 24px; }
+.gloss div { font-size: .93rem; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.gloss b { display: block; }
+.take { counter-reset: tk; list-style: none; padding: 0; margin: 0; }
+.take li { counter-increment: tk; position: relative; padding: 10px 0 10px 44px; border-bottom: 1px solid var(--line); }
+.take li::before { content: counter(tk); position: absolute; left: 0; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: var(--vbx); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; font-family: var(--font-head); }
+footer { padding: 40px 0 60px; color: var(--muted); font-size: .9rem; }
+.contrast { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 700px) { .contrast { grid-template-columns: 1fr; } }
+.contrast > div { padding: 14px 16px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--surface); font-size: .95rem; }
+.contrast ul { padding-left: 18px; margin: 6px 0 0; }
+.contrast li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<div class="tip" id="tip" role="status" aria-live="polite"></div>
+<nav class="top" aria-label="Sections">
+  <div class="inner">
+    <div class="brand">VBx <small>explained</small></div>
+    <div class="links" id="navlinks">
+      <a href="#problem">Problem</a><a href="#pipeline">Pipeline</a><a href="#components">Components</a><a href="#training">Training</a><a href="#inference">Inference</a><a href="#demo">Live model</a><a href="#results">Results</a><a href="#limits">Limits</a><a href="#glossary">Glossary</a><a href="#takeaways">Takeaways</a>
+    </div>
+    <button class="theme" id="themeBtn" aria-label="Toggle dark or light theme">Theme</button>
+  </div>
+  <div class="progress" aria-hidden="true"><div id="progressBar"></div></div>
+</nav>
+<main class="wrap">
+
+<header class="hero">
+  <div class="prose">
+    <h1>Bayesian HMM clustering of x-vector sequences</h1>
+    <p class="lede">An interactive reading of <em>VBx</em>: how a 20-year-old idea (an HMM whose states are speakers) combined with a modern speaker embedding and a PLDA prior produced state-of-the-art speaker diarization on CALLHOME, AMI and DIHARD II — with no learned parameters in the clustering step at all.</p>
+    <p class="meta">Based on Landini, Profant, Diez &amp; Burget, <em>Computer Speech &amp; Language</em> 71 (2022) 101254. Every figure carries a source badge: <span class="tag art">article</span> for content taken directly from the paper (with section/equation/table references), <span class="tag toy">toy example</span> for illustrative data generated on this page, <span class="tag bgk">background</span> for general knowledge not in the paper, and <span class="tag mine">critical reading</span> for my own assessment.</p>
+  </div>
+  <figure class="fig hero-fig wide">
+    <div class="svgbox" id="heroFig"></div>
+    <figcaption><span class="tag toy">toy example</span> The whole story in one picture: a conversation is cut into overlapping 1.5 s windows, each window becomes an x-vector, and VBx explains that sequence with a hidden Markov model whose states are speakers. The soft "responsibility" of each speaker for each window (γ, middle) is what the inference refines; the hard alignment at the bottom is the diarization output. Overlapped speech (hatched) is assigned to only one speaker — the model has no notion of overlap.</figcaption>
+  </figure>
+</header>
+
+<!-- ============================= 1. PROBLEM ============================= -->
+<section class="sec" id="problem">
+  <div class="prose">
+    <div class="sec-kicker"><b>1</b> The problem</div>
+    <h2>Who spoke when</h2>
+    <p><span class="def" title="Partitioning an audio recording into segments labelled by speaker identity, without knowing the speakers in advance.">Speaker diarization</span> takes a recording and answers "who spoke when": it partitions the timeline into segments and assigns each segment an anonymous speaker label (speaker 1, speaker 2, …). Nothing is known about the speakers in advance — not their voices, usually not even how many there are. The output is typically written as an <span class="def" title="Rich Transcription Time Marked: the NIST text format listing (file, onset, duration, speaker) for each segment.">RTTM</span> file: one line per segment with onset, duration and speaker label.</p>
+    <p>Four things make it hard <span class="tag bgk">background</span>:</p>
+    <ul>
+      <li><strong>Unknown number of speakers.</strong> The system must decide how many voices there are. Over-estimating splits a speaker in two; under-estimating merges two people.</li>
+      <li><strong>Overlapping speech.</strong> In meetings and phone calls people talk over each other. A segment can legitimately belong to two speakers at once.</li>
+      <li><strong>Short turns.</strong> Back-channels ("mm-hm", "yeah") last a fraction of a second: too little audio to identify a voice reliably.</li>
+      <li><strong>Domain shift.</strong> Telephone, far-field meeting microphones, YouTube, court rooms — channel and acoustics differ wildly from the data the models were trained on.</li>
+    </ul>
+    <h3>Two paradigms <span class="src">§1</span></h3>
+    <p>The article positions VBx explicitly against the then-emerging end-to-end neural diarization (EEND) line of work. It is a <strong>modular clustering pipeline</strong>, and the authors are candid about what that buys and what it costs:</p>
+  </div>
+  <div class="contrast wide">
+    <div>
+      <strong style="color:var(--vbx)">Modular x-vector clustering (this paper)</strong>
+      <ul>
+        <li>Assumes <span class="def" title="Voice activity detection: deciding which parts of the audio contain speech. 'Oracle' means ground-truth VAD labels are used.">oracle VAD</span> — speech/non-speech boundaries are given.</li>
+        <li>Cannot represent overlapped speech: each window belongs to exactly one speaker.</li>
+        <li>Handles any number of speakers; the count is inferred.</li>
+        <li>Works on long real recordings; won recent evaluations (DIHARD II).</li>
+        <li>Clustering step has no trained weights — only 3 scalar hyper-parameters.</li>
+      </ul>
+    </div>
+    <div>
+      <strong style="color:var(--plda)">End-to-end neural diarization (contrast, §1)</strong>
+      <ul>
+        <li>Does VAD and diarization jointly.</li>
+        <li>Can output overlapped speech natively.</li>
+        <li>At the time, restricted to a fixed number of speakers.</li>
+        <li>Mostly tested on artificially mixed short recordings.</li>
+        <li>Mostly did not reach state-of-the-art results (the paper cites Horiguchi et al., 2020).</li>
+      </ul>
+    </div>
+  </div>
+  <div class="prose">
+    <p class="note vbx"><strong>What VBx is, in one sentence.</strong> Extract one 256-d <span class="def" title="A fixed-length speaker embedding produced by a neural network from a short speech segment (Snyder et al., 2018).">x-vector</span> every 0.25 s; pre-cluster them with agglomerative hierarchical clustering; then run variational Bayes inference in a Bayesian HMM whose states are speakers, whose emission distributions come from a PLDA model, and whose transitions encode "people tend to keep talking" — and read off the most likely state sequence.</p>
+    <p>The paper's own framing (§1): its goal is not to compare VBx against its more complex frame-level predecessor (Diez et al., 2020) but against the current state of the art, and to publish, for the first time, the derivation and update formulae for this simplified model together with training recipes and a standardised AMI evaluation protocol.</p>
+  </div>
+</section>
+
+<!-- ============================= 2. PIPELINE ============================= -->
+<section class="sec" id="pipeline">
+  <div class="prose">
+    <div class="sec-kicker"><b>2</b> End-to-end pipeline</div>
+    <h2>From waveform to RTTM</h2>
+    <p>Click any block to expand what it does, its inputs/outputs, the relevant equations and why it is designed that way. Colours are kept consistent for the rest of the page: <span class="sw"><i style="background:var(--front)"></i>front-end</span>, <span class="sw"><i style="background:var(--ext)"></i>x-vector extractor</span>, <span class="sw"><i style="background:var(--plda)"></i>PLDA / transform</span>, <span class="sw"><i style="background:var(--ahc)"></i>AHC initialisation</span>, <span class="sw"><i style="background:var(--vbx)"></i>VBx inference</span>. Tensor shapes are those stated in Table 1 and §3.2; <code>T</code> is the number of 10 ms frames in a window and <code>N</code> the number of x-vectors in a recording.</p>
+  </div>
+  <figure class="fig wide" id="archFig">
+    <div class="arch">
+      <div class="arch-stage" data-c="front"><div class="lbl"><span>Front-end <span class="src">§3.1.1, §3.2</span></span><span>per recording</span></div>
+        <div class="arch-row">
+          <button class="blk" data-c="front" data-d="d-audio"><div class="nm">Audio</div><div class="io">16 kHz (AMI, DIHARD) or 8 kHz (CALLHOME)</div></button>
+          <button class="blk" data-c="front" data-d="d-vad"><div class="nm">Oracle VAD</div><div class="io">speech segments; drop &lt; 0.1 s</div></button>
+          <button class="blk" data-c="front" data-d="d-win"><div class="nm">Sliding windows</div><div class="io">1.5 s every 0.25 s → N sub-segments</div></button>
+          <button class="blk" data-c="front" data-d="d-fbank"><div class="nm">Log-Mel filterbank</div><div class="io">64 × T (10 ms hop, 25 ms win)</div></button>
+        </div></div>
+      <div class="arrow">↓</div>
+      <div class="arch-stage" data-c="ext"><div class="lbl"><span>x-vector extractor — ResNet101 <span class="src">Table 1, §3.1.1</span></span><span>per window, pre-trained, frozen</span></div>
+        <div class="arch-row">
+          <button class="blk" data-c="ext" data-d="d-conv"><div class="nm">Conv2D 3×3, 32</div><div class="io">64 × T × 1 → 64 × T × 32</div></button>
+          <button class="blk" data-c="ext" data-d="d-res"><div class="nm">4 ResNet stages (3·4·23·3 bottlenecks)</div><div class="io">→ 8 × T/8 × 1024</div></button>
+          <button class="blk" data-c="ext" data-d="d-pool"><div class="nm">Statistics pooling</div><div class="io">mean ‖ std over time → 16 × 1024 → 16384</div></button>
+          <button class="blk" data-c="ext" data-d="d-emb"><div class="nm">Linear → x-vector</div><div class="io">256-d</div></button>
+        </div></div>
+      <div class="arrow">↓</div>
+      <div class="arch-stage" data-c="plda"><div class="lbl"><span>Embedding post-processing and PLDA transform <span class="src">§2.3, Eqs 2–7, §3.2</span></span><span>per recording, pre-trained, frozen</span></div>
+        <div class="arch-row">
+          <button class="blk" data-c="plda" data-d="d-norm"><div class="nm">Centre · whiten · length-norm</div><div class="io">N × 256 → N × 256</div></button>
+          <button class="blk" data-c="plda" data-d="d-lda"><div class="nm">PLDA-derived LDA transform</div><div class="io">N × 256 → N × D, D = 128; Σ<sub>wc</sub>→I, Σ<sub>ac</sub>→Λ</div></button>
+        </div></div>
+      <div class="arrow">↓</div>
+      <div class="arch-stage" data-c="ahc"><div class="lbl"><span>Initialisation <span class="src">§3.2</span></span><span>per recording</span></div>
+        <div class="arch-row">
+          <button class="blk" data-c="ahc" data-d="d-ahc"><div class="nm">AHC on cosine similarity</div><div class="io">N × N similarities → S initial labels (under-clustered)</div></button>
+        </div></div>
+      <div class="arrow">↓</div>
+      <div class="arch-stage" data-c="vbx"><div class="lbl"><span>VBx — variational Bayes inference in a Bayesian HMM <span class="src">§2, Eqs 14–25</span></span><span>per recording, iterated to convergence</span></div>
+        <div class="arch-row">
+          <button class="blk" data-c="vbx" data-d="d-qy"><div class="nm">Update speaker posteriors q(y<sub>s</sub>)</div><div class="io">γ (N × S) → α<sub>s</sub>, L<sub>s</sub> (S × D each)</div></button>
+          <button class="blk" data-c="vbx" data-d="d-qz"><div class="nm">Forward–backward → q(Z)</div><div class="io">expected log-lik (N × S) → γ (N × S)</div></button>
+          <button class="blk" data-c="vbx" data-d="d-pi"><div class="nm">Update speaker priors π<sub>s</sub></div><div class="io">S values; redundant speakers → 0 (ARD)</div></button>
+          <button class="blk" data-c="vbx" data-d="d-elbo"><div class="nm">ELBO check</div><div class="io">scalar; stop at convergence</div></button>
+        </div></div>
+      <div class="arrow">↓</div>
+      <div class="arch-stage" data-c="front"><div class="lbl"><span>Output <span class="src">§2.1, §3.4</span></span><span></span></div>
+        <div class="arch-row">
+          <button class="blk" data-c="front" data-d="d-out"><div class="nm">Hard alignment → segments → RTTM</div><div class="io">z<sub>t</sub> = argmax<sub>s</sub> γ<sub>ts</sub>; scored with DER / JER</div></button>
+        </div></div>
+    </div>
+
+    <!-- detail panels -->
+    <div class="detail" data-c="front" id="d-audio"><h4>Audio input</h4><dl><dt>In</dt><dd>Single-channel recording. 16 kHz for AMI and DIHARD II; 8 kHz telephone speech for CALLHOME. For AMI the paper evaluates both Mix-Headset audio and the N1 microphone array beamformed with BeamformIt (§4.2).</dd><dt>Why two sample rates</dt><dd>Two separate x-vector extractors and PLDA models are trained, one per bandwidth, differing only in the Mel range: 20–7700 Hz (16 kHz) vs 20–3700 Hz (8 kHz) (§3.1.1).</dd></dl></div>
+    <div class="detail" data-c="front" id="d-vad"><h4>Oracle voice activity detection</h4><dl><dt>In / out</dt><dd>Recording → list of speech regions from the reference annotation.</dd><dt>Consequence</dt><dd>Because speech/non-speech is given, the <em>false alarm</em> term of DER is exactly zero and all of the non-speaker-error part of DER is <em>missed speech</em> caused by overlap (§3.4). Segments shorter than 0.1 s are discarded (§3.2).</dd><dt>Alternatives</dt><dd><span class="tag bgk">background</span> A system VAD (energy-based or neural) would introduce false alarms and misses; the paper lists replacing oracle VAD with a real VAD as future work (§6).</dd></dl></div>
+    <div class="detail" data-c="front" id="d-win"><h4>Sliding-window segmentation</h4><dl><dt>In / out</dt><dd>Speech regions → sub-segments of 1.5 s with a 0.25 s shift (shorter for the tail of a region or for regions under 1.5 s) (§3.2).</dd><dt>Why</dt><dd>1.5 s is a compromise: long enough for a usable speaker embedding, short enough to localise speaker changes. The 0.25 s hop sets the temporal resolution of the diarization; consecutive windows share 83% of their audio, which is why consecutive x-vectors are strongly correlated — the reason the acoustic scaling factor F<sub>A</sub> exists (§2.5).</dd></dl></div>
+    <div class="detail" data-c="front" id="d-fbank"><h4>Log-Mel filterbank features</h4><dl><dt>In / out</dt><dd>Waveform → 64 log Mel filterbank coefficients per 10 ms frame, 25 ms analysis window. A 1.5 s window gives T ≈ 150 frames; training uses 4 s segments, T = 400 (§3.1.1).</dd><dt>Shape</dt><dd><code>64 × T × 1</code>, treated as a one-channel image by the first 2-D convolution (Table 1).</dd></dl></div>
+    <div class="detail" data-c="ext" id="d-conv"><h4>First convolution</h4><dl><dt>Layer</dt><dd>Conv2D 3×3 with 32 output channels, stride 1: <code>64×T×1 → 64×T×32</code> (Table 1).</dd><dt>Why 2-D</dt><dd>The ResNet treats the time–frequency plane as an image, so local time–frequency patterns are learned by the same filters everywhere; this is the ResNet-based x-vector design of Zeinali et al. (2019) that the paper adopts.</dd></dl></div>
+    <div class="detail" data-c="ext" id="d-res"><h4>ResNet101 trunk</h4><p>Four stages of bottleneck blocks (1×1 → 3×3 → 1×1 convolutions), exactly the 3·4·23·3 block counts that define ResNet101 (He et al., 2016). Each stage after the first halves both frequency and time with stride 2 (Table 1):</p>
+      <div class="scroll-x"><table class="t"><thead><tr><th>Stage</th><th>Bottleneck (channels)</th><th class="num">Blocks</th><th class="num">Stride</th><th>Output</th></tr></thead><tbody>
+      <tr><td>ResNetBlock-1</td><td>1×1, 32 · 3×3, 32 · 1×1, 128</td><td class="num">3</td><td class="num">1</td><td class="mono">64 × T × 128</td></tr>
+      <tr><td>ResNetBlock-2</td><td>1×1, 64 · 3×3, 64 · 1×1, 256</td><td class="num">4</td><td class="num">2</td><td class="mono">32 × T/2 × 256</td></tr>
+      <tr><td>ResNetBlock-3</td><td>1×1, 128 · 3×3, 128 · 1×1, 512</td><td class="num">23</td><td class="num">2</td><td class="mono">16 × T/4 × 512</td></tr>
+      <tr><td>ResNetBlock-4</td><td>1×1, 256 · 3×3, 256 · 1×1, 1024</td><td class="num">3</td><td class="num">2</td><td class="mono">8 × T/8 × 1024</td></tr>
+      </tbody></table></div>
+      <dl><dt>Why ResNet</dt><dd>Depth with residual connections gives a much stronger extractor than the original TDNN x-vector network; the paper attributes a large part of its results to this extractor combined with the clustering (§1). <span class="tag bgk">background</span> Alternatives in common use: TDNN/E-TDNN x-vectors, ECAPA-TDNN, smaller ResNet34 variants.</dd></dl></div>
+    <div class="detail" data-c="ext" id="d-pool"><h4>Statistics pooling</h4><dl><dt>In / out</dt><dd><code>8 × T/8 × 1024</code> → mean and standard deviation over the time axis, stacked: <code>16 × 1024</code>, flattened to <code>16384</code> (Table 1).</dd><dt>Why</dt><dd>This is the step that turns a variable-length sequence into a fixed-length vector, as in the original x-vector architecture (Snyder et al., 2018). Mean captures the average spectral "colour" of the voice; standard deviation captures its variability.</dd><dt>Alternatives</dt><dd><span class="tag bgk">background</span> Attentive statistics pooling, learnable dictionary encoding. Not explored in the paper.</dd></dl></div>
+    <div class="detail" data-c="ext" id="d-emb"><h4>Embedding layer</h4><dl><dt>Layer</dt><dd>Linear 16384 → 256. The 256-d activation is the x-vector (Table 1, §3.1.1).</dd><dt>Training</dt><dd>Stochastic gradient descent with additive angular margin (AAM) loss over speaker identities; margin ramped up during the first two epochs, then one more epoch with fixed m = 0.2 (§3.1.1). The classification head is discarded after training.</dd><dt>Note</dt><dd>At diarization time this network is frozen. Nothing downstream back-propagates into it.</dd></dl></div>
+    <div class="detail" data-c="plda" id="d-norm"><h4>Centering, whitening, length normalisation</h4><dl><dt>Operation</dt><dd>Subtract a global mean, decorrelate/scale to unit covariance (whitening), then scale each x-vector to unit length (Garcia-Romero &amp; Espy-Wilson, 2011). The same processing is applied to the PLDA training data (§3.2).</dd><dt>Why</dt><dd><span class="tag bgk">background</span> Length normalisation makes the embedding distribution closer to the Gaussian assumptions of PLDA, which improves scoring substantially in speaker verification; the paper applies it as standard practice.</dd></dl></div>
+    <div class="detail" data-c="plda" id="d-lda"><h4>PLDA-derived transform (the "two-covariance" model)</h4>
+      <p>The x-vectors are mapped into a space where the PLDA within-speaker covariance is the identity and the between-speaker covariance is diagonal (Λ), and simultaneously reduced from 256 to D = 128 dimensions (§2.3, §3.2):</p>
+      <div class="eq">\[ \mathbf{X} = (\tilde{\mathbf{X}} - \mathbf{1}\boldsymbol{\mu}^{\mathsf T})\,\mathbf{E} \qquad\qquad \boldsymbol{\Sigma}_{ac}\mathbf{E} = \boldsymbol{\Sigma}_{wc}\mathbf{E}\boldsymbol{\Lambda} \]</div>
+      <div class="eq-expl"><b>Eqs 2–3.</b> Subtract the global mean μ, then multiply by E, the eigen-vectors of the generalised eigen-problem between between-speaker (Σ<sub>ac</sub>) and within-speaker (Σ<sub>wc</sub>) covariances. Keeping only the D eigen-vectors with the largest eigen-values is exactly LDA dimensionality reduction. In the new space Σ<sub>wc</sub> = I and Σ<sub>ac</sub> = Λ (diagonal), which later makes every matrix in the inference diagonal.</div>
+      <dl><dt>Why</dt><dd>With diagonal Λ, the precision matrices L<sub>s</sub> in Eq. 17 are diagonal and inverting them is element-wise — the key efficiency gain over the frame-level BHMM where the equivalent matrix was full and frame-dependent (§2.5.1).</dd><dt>Not from the paper</dt><dd>The choice D = 128 is stated; why 128 and not 256 is not discussed.</dd></dl></div>
+    <div class="detail" data-c="ahc" id="d-ahc"><h4>Agglomerative hierarchical clustering (initialisation)</h4><dl><dt>In / out</dt><dd>The N × N matrix of cosine similarities between all pairs of x-vectors → a hard cluster label per x-vector (§3.2).</dd><dt>Stopping rule</dt><dd>A similarity threshold, deliberately tuned to <em>under-cluster</em> (produce more clusters than true speakers). The same threshold is used for all datasets.</dd><dt>Why under-cluster</dt><dd>VBx can merge clusters by driving their prior π<sub>s</sub> to zero, but it can never create a new speaker: the inference cannot converge to more speakers than the initialisation offers (footnote 7). So the initialisation must err on the side of too many.</dd><dt>Baseline</dt><dd>When AHC is used <em>alone</em> as the diarization system (the "AHC" rows in the result tables), its threshold is instead tuned for best DER on the dev set.</dd></dl></div>
+    <div class="detail" data-c="vbx" id="d-qy"><h4>Update q(y<sub>s</sub>): where is each speaker in embedding space?</h4>
+      <div class="eq">\[ q^*(\mathbf{y}_s)=\mathcal N\!\left(\mathbf{y}_s\,\middle|\,\boldsymbol{\alpha}_s,\mathbf{L}_s^{-1}\right),\quad \boldsymbol{\alpha}_s=\frac{F_A}{F_B}\mathbf{L}_s^{-1}\sum_t\gamma_{ts}\boldsymbol{\rho}_t,\quad \mathbf{L}_s=\mathbf{I}+\frac{F_A}{F_B}\Big(\sum_t\gamma_{ts}\Big)\boldsymbol{\Lambda},\quad \boldsymbol{\rho}_t=\mathbf{V}^{\mathsf T}\mathbf{x}_t \]</div>
+      <div class="eq-expl"><b>Eqs 15–18.</b> Given soft assignments γ<sub>ts</sub>, each speaker's latent vector gets a Gaussian posterior. Its mean α<sub>s</sub> is a responsibility-weighted average of the (projected) x-vectors, shrunk towards the origin by the prior; its precision L<sub>s</sub> grows with the amount of speech attributed to the speaker, so speakers with lots of data are pinned down tightly. Only first-order statistics Σγ<sub>ts</sub>ρ<sub>t</sub> are needed — no second-order statistics as in the frame-level model.</div></div>
+    <div class="detail" data-c="vbx" id="d-qz"><h4>Update q(Z): forward–backward over speakers</h4>
+      <div class="eq">\[ \gamma_{ts}=\frac{A(t,s)\,B(t,s)}{\bar p(\mathbf{X})},\qquad A(t,s)=\bar p(\mathbf{x}_t|s)\sum_{s'}A(t-1,s')\,p(s|s'),\qquad B(t,s)=\sum_{s'}B(t+1,s')\,\bar p(\mathbf{x}_{t+1}|s')\,p(s'|s) \]</div>
+      <div class="eq-expl"><b>Eqs 19–22.</b> Standard HMM forward–backward, run once per VB iteration. A(0,s) = π<sub>s</sub> and B(N,s) = 1. The "emission" is not a plain likelihood but the expected log-likelihood under the speaker's uncertainty (Eq. 23, see §3 of this page). The output γ<sub>ts</sub> is a soft N × S alignment matrix — the object you will watch evolve in the live demo.</div></div>
+    <div class="detail" data-c="vbx" id="d-pi"><h4>Update π<sub>s</sub>: automatic relevance determination</h4>
+      <div class="eq">\[ \pi_s \propto \gamma_{1s}+\frac{(1-P_{loop})\,\pi_s}{\bar p(\mathbf{X})}\sum_{t=2}^{N}\sum_{s'}A(t-1,s')\,\bar p(\mathbf{x}_t|s)\,B(t,s),\qquad \sum_s\pi_s=1 \]</div>
+      <div class="eq-expl"><b>Eq. 24.</b> π<sub>s</sub> is re-estimated as the expected number of times the chain <em>enters</em> speaker s (initial state plus transitions through the non-emitting node). A speaker that the data never calls for gets π<sub>s</sub> → 0 and is thereby removed from the model. This is how VBx estimates the number of speakers (§2.2, §2.5.3).</div></div>
+    <div class="detail" data-c="vbx" id="d-elbo"><h4>Evidence lower bound</h4>
+      <div class="eq">\[ \hat{\mathcal L}=\ln\bar p(\mathbf{X})+\sum_s\frac{F_B}{2}\Big(D+\ln\big|\mathbf{L}_s^{-1}\big|-\mathrm{tr}\big(\mathbf{L}_s^{-1}\big)-\boldsymbol{\alpha}_s^{\mathsf T}\boldsymbol{\alpha}_s\Big) \]</div>
+      <div class="eq-expl"><b>Eq. 25.</b> The objective being maximised. ln p̄(X) is a by-product of the forward pass; the bracket is minus the KL divergence between each speaker posterior and its standard-normal prior, scaled by F<sub>B</sub>. Because L<sub>s</sub> is diagonal, the log-determinant is a sum of logs. Iterate until the ELBO stops increasing (§2.5.4).</div></div>
+    <div class="detail" data-c="front" id="d-out"><h4>Output</h4><dl><dt>Decision</dt><dd>The diarization is the most likely state sequence; in practice the marginal argmax z<sub>t</sub> = argmax<sub>s</sub> γ<sub>ts</sub> per x-vector (§2.1, §2.5.2). Consecutive x-vectors with the same label form a segment at 0.25 s resolution.</dd><dt>Scoring</dt><dd>DER (Eq. 26) and JER with the dscore tool, in three setups: forgiving (0.25 s collar, overlap excluded), fair (collar, overlap scored) and full (no collar, overlap scored) (§3.4).</dd></dl></div>
+    <figcaption><span class="tag art">article</span> Layered pipeline reconstructed from §2, §3.1–3.2 and Table 1. Only the x-vector extractor and the PLDA model have trained parameters; the shaded VBx stage is a fixed-form inference algorithm with three scalar hyper-parameters (F<sub>A</sub>, F<sub>B</sub>, P<sub>loop</sub>).</figcaption>
+  </figure>
+</section>
+<!-- ============================= 3. COMPONENTS ============================= -->
+<section class="sec" id="components">
+  <div class="prose">
+    <div class="sec-kicker"><b>3</b> Every component in detail</div>
+    <h2>The model, piece by piece</h2>
+    <p>The pipeline above has two kinds of parts: a <em>learned</em> front half (extractor, PLDA) and a <em>probabilistic model plus inference algorithm</em> in the back half. This section goes through the probabilistic model in the order the paper builds it (§2.1 → §2.5). Notation follows the paper: X = {x<sub>1</sub>…x<sub>T</sub>} is the sequence of (transformed) x-vectors, Z = {z<sub>1</sub>…z<sub>T</sub>} the speaker label of each, Y = {y<sub>1</sub>…y<sub>S</sub>} the latent speaker vectors. (The paper reuses T for both the number of x-vectors and the number of frames in Table 1; here T means x-vectors.)</p>
+
+    <h3>3.1 The HMM topology: speakers are states <span class="src">§2.2, Fig. 1, Eq. 1</span></h3>
+    <p>An <span class="def" title="HMM in which every state can be reached from every other state.">ergodic</span> HMM with one state per speaker. With probability P<sub>loop</sub> the current speaker keeps talking; otherwise the chain passes through a non-emitting node and picks the next speaker (possibly the same one again, a convenience that simplifies the updates — footnote 2) according to the priors π<sub>s</sub>.</p>
+  </div>
+  <figure class="fig wide">
+    <div class="svgbox" id="hmmFig"></div>
+    <figcaption><span class="tag art">article</span> Reconstruction of Fig. 1 (HMM for 3 speakers, one state each, with a dummy non-emitting initial node). Hover a state to see its transition probabilities. The non-emitting node is also the initial state, so π<sub>s</sub> doubles as the initial-state distribution.</figcaption>
+  </figure>
+  <div class="prose">
+    <div class="eq">\[ p(s|s') = (1-P_{loop})\,\pi_s + \delta(s=s')\,P_{loop} \]</div>
+    <div class="eq-expl"><b>Eq. 1 — transition probability from speaker s′ to speaker s.</b> Stay with probability P<sub>loop</sub>; otherwise re-draw a speaker from π. P<sub>loop</sub> is a tuned hyper-parameter that encodes typical turn length: with a 0.25 s hop, P<sub>loop</sub> = 0.9 means an expected turn of 10 x-vectors ≈ 2.5 s before the chain even considers switching. The π<sub>s</sub> are <em>not</em> fixed: they are re-estimated from each recording (Eq. 24), and the paper imposes no prior on them (footnote 3).</div>
+    <p><strong>What this buys.</strong> Smoothness in time. Plain clustering treats every x-vector independently and can flip speaker labels window by window; the HMM makes label changes expensive. <strong>What it costs.</strong> The model assigns each x-vector to exactly one state, so overlapped speech cannot be represented (§2.1).</p>
+
+    <h3>3.2 Speaker-specific distributions from PLDA <span class="src">§2.3, Eqs 4–7</span></h3>
+    <p><span class="def" title="Probabilistic Linear Discriminant Analysis: a generative model of embeddings with separate between-speaker and within-speaker Gaussian variability (Kenny, 2010).">PLDA</span> is the standard back-end for comparing x-vectors in speaker verification. VBx uses its simplest form, the two-covariance model: x-vectors of speaker s are Gaussian around a speaker mean, and speaker means are themselves Gaussian around a global mean. After the transform of Eqs 2–3, in the new space:</p>
+    <div class="eq">\[ p(\mathbf{m}_s)=\mathcal N(\mathbf{m}_s;\mathbf{0},\boldsymbol{\Lambda}),\qquad \mathbf{m}_s=\mathbf{V}\mathbf{y}_s,\quad \mathbf{V}=\boldsymbol{\Lambda}^{1/2},\qquad p(\mathbf{y}_s)=\mathcal N(\mathbf{y}_s;\mathbf{0},\mathbf{I}),\qquad p(\mathbf{x}_t|\mathbf{y}_s)=\mathcal N(\mathbf{x}_t;\mathbf{V}\mathbf{y}_s,\mathbf{I}) \]</div>
+    <div class="eq-expl"><b>Eqs 4–7.</b> Each speaker is fully described by one latent vector y<sub>s</sub> with a standard-normal prior; V (diagonal, the square root of the between-speaker eigen-values) stretches it into the embedding space; and x-vectors scatter around Vy<sub>s</sub> with identity covariance. Treating y<sub>s</sub> as a latent variable with a prior — rather than a point estimate — is what makes the HMM "Bayesian", and it means the whole PLDA model is embedded inside the HMM, so the HMM discriminates between speakers exactly as a PLDA verifier would.</div>
+    <p><strong>Compared with its predecessor</strong> (Diez et al., 2020): that model worked on MFCC frames and modelled each speaker with a GMM constrained to an eigen-voice subspace (an i-vector-like model). Replacing "GMM over frames" with "single Gaussian over x-vectors" is the whole design change, and it collapses the update formulae (§2).</p>
+  </div>
+  <figure class="fig wide">
+    <div class="svgbox" id="pldaFig"></div>
+    <figcaption><span class="tag toy">toy example</span> The PLDA generative story in 2-D. Speaker means (large dots) are drawn from N(0, Λ) — the stretched grey ellipse; x-vectors (small dots) scatter around each mean with identity covariance (small circles). Drag the slider to change the between-speaker spread Λ: when Λ is small relative to the within-speaker spread, speakers overlap and diarization is harder. The paper's Λ is learned from thousands of speakers; here it is a knob.</figcaption>
+    <div class="controls"><label class="ctl">between-speaker variance λ <input type="range" id="pldaLam" min="0.5" max="12" step="0.5" value="4"><span class="val" id="pldaLamV">4.0</span></label></div>
+  </figure>
+
+  <div class="prose">
+    <h3>3.3 The complete Bayesian HMM <span class="src">§2.4, Eqs 8–10</span></h3>
+    <div class="eq">\[ p(\mathbf{X},\mathbf{Z},\mathbf{Y})=p(\mathbf{X}|\mathbf{Z},\mathbf{Y})\,p(\mathbf{Z})\,p(\mathbf{Y})=\prod_t p(\mathbf{x}_t|\mathbf{y}_{z_t})\;\prod_t p(z_t|z_{t-1})\;\prod_s p(\mathbf{y}_s) \]</div>
+    <div class="eq-expl"><b>Eq. 10 — the joint distribution.</b> Three factors: emissions (each x-vector comes from its speaker's Gaussian, Eq. 7/8), transitions (Eq. 1/9, with p(z<sub>1</sub>|z<sub>0</sub>) meaning the initial probability π), and speaker priors (Eq. 6). The generative process is: draw a vector y<sub>s</sub> per speaker; walk the Markov chain; emit an x-vector at each step. Diarization is the inverse problem: given X, recover Z.</div>
+
+    <h3>3.4 Inference: variational Bayes <span class="src">§2.5, Eqs 11–13</span></h3>
+    <p>The posterior p(Z|X) requires integrating over all speaker vectors Y, which is intractable. VBx uses <span class="def" title="Approximate the true posterior by the member of a tractable family that is closest in KL divergence; equivalently, maximise the evidence lower bound (ELBO).">variational Bayes</span> with the <span class="def" title="Assume the approximate posterior factorises across groups of variables, here speakers (Y) vs. alignments (Z).">mean-field</span> assumption q(Z, Y) = q(Z) q(Y), and maximises the ELBO, which the paper splits into three terms and then deliberately re-weights:</p>
+    <div class="eq">\[ \hat{\mathcal L}\big(q(\mathbf{Z},\mathbf{Y})\big)= F_A\,\mathbb E_{q(\mathbf{Y},\mathbf{Z})}\!\big[\ln p(\mathbf{X}|\mathbf{Y},\mathbf{Z})\big] + F_B\,\mathbb E_{q(\mathbf{Y})}\!\left[\ln\frac{p(\mathbf{Y})}{q(\mathbf{Y})}\right] + \mathbb E_{q(\mathbf{Z})}\!\left[\ln\frac{p(\mathbf{Z})}{q(\mathbf{Z})}\right] \]</div>
+    <div class="eq-expl"><b>Eq. 13 — the (modified) ELBO.</b> Term 1: expected log-likelihood of the x-vectors. Term 2: −KL(q(Y)‖p(Y)), pulling speaker posteriors towards the prior. Term 3: −KL(q(Z)‖p(Z)), pulling alignments towards the HMM prior (i.e. towards smooth turns). The theoretically correct weights are F<sub>A</sub> = F<sub>B</sub> = 1. The paper sets them differently on purpose:
+      <ul><li><b>F<sub>A</sub> — acoustic scaling factor.</b> Consecutive 1.5 s windows shifted by 0.25 s overlap heavily, so their x-vectors are far from independent; the likelihood term is over-confident by roughly that factor. F<sub>A</sub> &lt; 1 down-weights it.</li>
+      <li><b>F<sub>B</sub> — speaker regularisation coefficient.</b> Penalises complex speaker models; larger F<sub>B</sub> makes the inference drop more speakers (§2.5).</li></ul>
+      Only the ratio of the three terms matters, so a third factor would be redundant (footnote 4). These two numbers, plus P<sub>loop</sub>, are the only quantities tuned per dataset (§3.2); the values are not given in the paper.</div>
+
+    <h3>3.5 The emission term under uncertainty <span class="src">§2.5.2, Eq. 23</span></h3>
+    <div class="eq">\[ \ln\bar p(\mathbf{x}_t|s)=F_A\Big[\boldsymbol{\rho}_t^{\mathsf T}\boldsymbol{\alpha}_s-\tfrac12\,\boldsymbol{\lambda}^{\mathsf T}\big(\mathbf{l}_s+\boldsymbol{\alpha}_s^{2}\big)-\tfrac D2\ln 2\pi-\tfrac12\mathbf{x}_t^{\mathsf T}\mathbf{x}_t\Big] \]</div>
+    <div class="eq-expl"><b>Eq. 23 (efficient form).</b> The "likelihood" that the forward–backward algorithm uses is the expected log-likelihood under the speaker posterior q(y<sub>s</sub>). λ is the diagonal of Λ, l<sub>s</sub> the diagonal of L<sub>s</sub><sup>−1</sup> (the speaker's posterior variance) and α<sub>s</sub><sup>2</sup> is element-wise. The term ρ<sub>t</sub>ᵀα<sub>s</sub> rewards x-vectors that point in the speaker's direction; the −½λᵀl<sub>s</sub> term penalises speakers whose location is still uncertain. The last two terms are the same for every speaker and cancel in Eq. 19, so they are never computed.</div>
+
+    <h3>3.6 The full algorithm <span class="src">§2.5.4</span></h3>
+  </div>
+  <figure class="fig">
+    <div class="rttm" style="font-size:.85rem">Initialise all γ<sub>ts</sub> from the AHC labels                       (§3.2)
+repeat
+    update q(y<sub>s</sub>) for s = 1..S                                 Eq. 15–18
+    for t = 1..T:   compute A(t, s) for s = 1..S                 Eq. 20   (forward)
+    for t = T..1:   compute B(t, s) for s = 1..S                 Eq. 21   (backward)
+    update γ<sub>ts</sub> for all t, s                                     Eq. 19
+    update π<sub>s</sub> for s = 1..S                                     Eq. 24   (ARD)
+    evaluate ELBO                                                Eq. 25
+until the ELBO converges</div>
+    <figcaption><span class="tag art">article</span> The VB inference loop as summarised at the end of §2.5.4. Each iteration is one forward–backward pass plus closed-form updates; all matrices are diagonal, so an iteration costs O(T·S·D) for the emissions and O(T·S²) for forward–backward. The number of iterations and the convergence tolerance are not reported.</figcaption>
+  </figure>
+  <div class="prose">
+    <p class="note bg"><span class="tag bgk">background</span> <strong>Alternatives to VBx for the clustering step</strong> (not evaluated in the paper, listed for orientation): plain AHC with PLDA or cosine scoring and a tuned threshold; spectral clustering of the similarity matrix; k-means with a speaker-count heuristic; frame-level VB resegmentation on MFCCs (the paper's own predecessor). VBx differs from all of these in jointly estimating speaker models, alignments <em>and</em> the number of speakers under a single probabilistic objective with explicit temporal smoothing.</p>
+  </div>
+</section>
+
+<!-- ============================= 4. TRAINING ============================= -->
+<section class="sec" id="training">
+  <div class="prose">
+    <div class="sec-kicker"><b>4</b> Training</div>
+    <h2>What is trained, and on what</h2>
+    <p>This is where VBx differs most from an end-to-end system: <strong>nothing in the diarization model itself is trained on diarization data.</strong> The two trained components are trained on speaker-labelled <em>verification</em> corpora, with a classification objective. There is no permutation-invariant training because there is no network that outputs speaker tracks — the HMM is permutation-invariant by construction (speaker states are exchangeable).</p>
+    <h3>4.1 x-vector extractor <span class="src">§3.1.1–3.1.2, Tables 2–3</span></h3>
+    <ul>
+      <li><strong>Objective:</strong> additive angular margin (AAM) loss over speaker identities, SGD. Margin ramped up during the first two epochs, then one more epoch with fixed margin m = 0.2. Three epochs in total.</li>
+      <li><strong>Examples:</strong> random 4 s segments (T = 400 frames); about 89 million examples (original + augmented), covering more than 60% of the speech in the corpora.</li>
+      <li><strong>Augmentation:</strong> as in the Kaldi SRE16 recipe — four extra copies with added noise, music or reverberation.</li>
+      <li><strong>Data selection:</strong> Kaldi energy-based VAD removes silence; speakers with fewer than 2 recordings and utterances with under 4 s of speech are dropped (≈4% of speech).</li>
+      <li><strong>8 kHz system:</strong> same data plus telephone corpora; all wide-band data is downsampled and passed through a randomly chosen telephone codec (AMR, G.711, G.726, GSM-FR, GSM-EFR). About 30% of DeepMine is discarded for being too short.</li>
+    </ul>
+  </div>
+  <figure class="fig wide">
+    <div class="svgbox" id="dataFig"></div>
+    <figcaption><span class="tag art">article</span> Training corpora for the two extractors (Tables 2 and 3). Hover for exact numbers. Bars show hours of speech; the 8 kHz extractor sees roughly three times as much data and twice as many speakers.</figcaption>
+  </figure>
+  <div class="prose">
+    <h3>4.2 PLDA <span class="src">§3.1.3</span></h3>
+    <p>Trained on the same corpora as the matching extractor, with <strong>one x-vector per recording</strong> (recordings range from 4 s to several minutes). The paper notes an acknowledged mismatch: the PLDA is trained on long-recording x-vectors but applied to 1.5 s windows — and reports that this does not seem to hurt. No PLDA adaptation to the target domain is performed anywhere in the paper (§3.2), unlike the authors' earlier DIHARD challenge system.</p>
+    <h3>4.3 What is tuned on the development sets <span class="src">§3.2, §3.3</span></h3>
+    <div class="scroll-x"><table class="t"><thead><tr><th>Quantity</th><th>How set</th><th>Value given?</th></tr></thead><tbody>
+      <tr><td>F<sub>A</sub>, F<sub>B</sub>, P<sub>loop</sub></td><td>Tuned per dataset on DIHARD II dev, AMI dev, and by 2-fold cross-validation on CALLHOME (one setting close to optimal on both halves, applied to the whole set)</td><td>No</td></tr>
+      <tr><td>AHC stopping threshold (VBx initialisation)</td><td>Tuned to under-cluster; a single value shared by all datasets</td><td>No</td></tr>
+      <tr><td>AHC stopping threshold (AHC-only baseline)</td><td>Tuned for best DER on each dev set</td><td>No</td></tr>
+      <tr><td>LDA dimension D</td><td>Fixed</td><td>128</td></tr>
+      <tr><td>Window / hop</td><td>Fixed</td><td>1.5 s / 0.25 s</td></tr>
+      <tr><td>Initial number of HMM speakers</td><td>"Larger" than expected (§2.2); determined by AHC</td><td>No</td></tr>
+    </tbody></table></div>
+    <p class="note crit" style="margin-top:18px"><span class="tag mine">critical reading</span> Three tuned scalars is a small budget, and the same AHC threshold everywhere is a genuine robustness claim. But the values are not reported in the paper, so reproducing the numbers requires the released recipes rather than the text.</p>
+  </div>
+</section>
+<!-- ============================= 5. INFERENCE WALKTHROUGH ============================= -->
+<section class="sec" id="inference">
+  <div class="prose">
+    <div class="sec-kicker"><b>5</b> Inference, step by step</div>
+    <h2>Watching VBx diarize a toy conversation</h2>
+    <p>A 24-second toy conversation with three speakers, one silence gap and two overlap regions. The x-vectors here are 2-dimensional points generated from the PLDA model of §3.2, so everything below is produced by a faithful implementation of Eqs 15–25 running in your browser — not an animation of a pre-written answer. Step through to see how the output evolves from windows to responsibilities to segments.</p>
+  </div>
+  <figure class="fig wide" id="walkFig">
+    <div class="steps" id="walkSteps"></div>
+    <div class="step-text" id="walkText"></div>
+    <div class="svgbox" id="walkSvg"></div>
+    <div id="walkExtra"></div>
+    <div class="stepnav"><button class="btn" id="walkPrev">Previous</button><button class="btn primary" id="walkNext">Next step</button><span class="stat" id="walkStat"></span></div>
+    <figcaption><span class="tag toy">toy example</span> Reference speakers are A, B, C; hatched regions are overlapped speech. Hyper-parameters: F<sub>A</sub> = 0.3, F<sub>B</sub> = 1, P<sub>loop</sub> = 0.9, AHC initialised with 5 clusters (all values chosen for the toy; the paper does not report its own).</figcaption>
+  </figure>
+  <div class="prose">
+    <h3>How an unknown number of speakers is handled</h3>
+    <p>Two mechanisms, in sequence (§2.2, §3.2): AHC is told to over-segment (it produced 5 clusters for 3 speakers above), then VB inference prunes. Pruning happens through π<sub>s</sub>: Eq. 24 re-estimates each prior as the expected number of entries into that state, which for a redundant cluster shrinks every iteration until it hits zero and the state can no longer be entered. The paper calls this automatic relevance determination (footnote 6). The lever that controls how aggressively this happens is F<sub>B</sub>.</p>
+    <h3>How overlapping speech is handled</h3>
+    <p>It is not. Each x-vector gets one state (§2.1). In an overlap region the window's embedding is a blend of two voices; the HMM assigns it to whichever speaker fits better (usually the one that was already talking, thanks to P<sub>loop</sub>) and the second speaker's speech in that region is scored as <em>missed</em>. With oracle VAD this is the <em>only</em> source of missed speech, which is why the paper can compute Miss = DER − SER (§3.4).</p>
+  </div>
+</section>
+
+<!-- ============================= 6. LIVE MODEL ============================= -->
+<section class="sec" id="demo">
+  <div class="prose">
+    <div class="sec-kicker"><b>6</b> Live model</div>
+    <h2>Play with the Bayesian HMM</h2>
+    <p>The same 2-D implementation, now with the knobs exposed. The left panel is embedding space: points are x-vectors coloured by their current most-likely speaker; large markers are the speaker posterior means α<sub>s</sub> with their posterior standard deviation (from L<sub>s</sub><sup>−1</sup>) as a ring. The right panels show the responsibility matrix γ over time, the speaker priors π and the ELBO. Things to try:</p>
+    <ul>
+      <li>Raise <strong>initial clusters</strong> well above the true count, then watch π kill the extras one by one.</li>
+      <li>Push <strong>F<sub>B</sub></strong> up: speakers get merged even when they are distinct. Push it down: redundant clusters survive.</li>
+      <li>Lower <strong>P<sub>loop</sub></strong> to 0.5: the temporal prior weakens and labels start to flicker.</li>
+      <li>Increase the <strong>within-speaker spread</strong> beyond 1: the model still assumes unit variance (Eq. 7) and becomes over-confident — F<sub>A</sub> &lt; 1 partly compensates.</li>
+    </ul>
+  </div>
+  <figure class="fig wide">
+    <div class="controls">
+      <label class="ctl">true speakers <input type="range" id="dK" min="2" max="4" step="1" value="3"><span class="val" id="dKv">3</span></label>
+      <label class="ctl">initial clusters (AHC) <input type="range" id="dS" min="2" max="7" step="1" value="5"><span class="val" id="dSv">5</span></label>
+      <label class="ctl">F<sub>A</sub> acoustic scale <input type="range" id="dFA" min="0.05" max="1.5" step="0.05" value="0.4"><span class="val" id="dFAv">0.40</span></label>
+      <label class="ctl">F<sub>B</sub> speaker regularisation <input type="range" id="dFB" min="0.2" max="20" step="0.2" value="1"><span class="val" id="dFBv">1.0</span></label>
+      <label class="ctl">P<sub>loop</sub> <input type="range" id="dPL" min="0.3" max="0.98" step="0.02" value="0.9"><span class="val" id="dPLv">0.90</span></label>
+      <label class="ctl">within-speaker spread <input type="range" id="dSP" min="0.5" max="2.5" step="0.1" value="1"><span class="val" id="dSPv">1.0</span></label>
+      <label class="ctl">overlap frames <input type="range" id="dOV" min="0" max="16" step="2" value="6"><span class="val" id="dOVv">6</span></label>
+    </div>
+    <div class="controls">
+      <button class="btn" id="dReset">Re-initialise (AHC)</button>
+      <button class="btn primary" id="dStep">One VB iteration</button>
+      <button class="btn" id="dRun">Run to convergence</button>
+      <button class="btn" id="dSeed">New random conversation</button>
+      <span class="stat" id="dStat"></span>
+    </div>
+    <div class="demo-grid">
+      <div class="panel"><h5>Embedding space (after PLDA transform)</h5><div class="svgbox" id="dScatter"></div></div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="panel"><h5>Responsibilities γ<sub>ts</sub> over time (rows = HMM states; opacity = probability; dashed = true speaker changes)</h5><div class="svgbox" id="dGamma"></div></div>
+        <div class="panel"><h5>Speaker priors π<sub>s</sub> (ARD)</h5><div class="pibars" id="dPi"></div></div>
+        <div class="panel"><h5>ELBO per iteration (Eq. 25)</h5><div class="svgbox" id="dElbo"></div></div>
+      </div>
+    </div>
+    <figcaption><span class="tag toy">toy example</span> D = 2, Λ = diag(4, 4), T = 80 x-vectors. State colours are the AHC cluster ids; a state whose π<sub>s</sub> drops below 10<sup>−3</sup> is drawn grey as "dropped". Diarization accuracy is measured against the generating labels after the optimal state-to-speaker mapping.</figcaption>
+  </figure>
+</section>
+
+<!-- ============================= 7. RESULTS ============================= -->
+<section class="sec" id="results">
+  <div class="prose">
+    <div class="sec-kicker"><b>7</b> Results</div>
+    <h2>How well it works — and how it is measured</h2>
+    <h3>7.1 Diarization error rate <span class="src">§3.4, Eq. 26</span></h3>
+    <div class="eq">\[ \mathrm{DER}=\frac{\mathrm{SER}+\mathrm{FA}+\mathrm{Miss}}{\mathrm{Total\_speech}} \]</div>
+    <div class="eq-expl"><b>Eq. 26.</b> Time-weighted error after the best one-to-one mapping between hypothesised and reference speakers. <b>SER</b> (speaker error, "confusion"): speech attributed to the wrong speaker. <b>FA</b> (false alarm): non-speech attributed to a speaker, or a second speaker hypothesised where only one speaks. <b>Miss</b>: speech attributed to nobody — including the second speaker of an overlap when the system outputs only one. The denominator counts overlapped speech once per speaker, so two people talking for 1 s contribute 2 s. With oracle VAD, FA = 0 and Miss comes only from overlap.</div>
+    <p><span class="def" title="Jaccard error rate: average over reference speakers of (1 − Jaccard index between the speaker's reference time and the mapped hypothesis speaker's time).">JER</span> is the secondary metric: it weights every speaker equally regardless of how much they spoke, so missing a speaker with little speech hurts JER much more than DER. It uses no collar and always scores overlap.</p>
+    <p>The paper scores every dataset under up to three setups, and argues the field should move to the hardest one:</p>
+    <div class="scroll-x"><table class="t"><thead><tr><th>Setup</th><th class="num">Collar</th><th>Overlap scored?</th><th>Purpose</th></tr></thead><tbody>
+      <tr><td><b>forgiving</b></td><td class="num">0.25 s</td><td>no</td><td>historical standard for CALLHOME and AMI; enables comparison to older work</td></tr>
+      <tr><td><b>fair</b></td><td class="num">0.25 s</td><td>yes</td><td>all speech counts, but boundaries are forgiven (annotations are not frame-precise)</td></tr>
+      <tr><td><b>full</b></td><td class="num">0</td><td>yes</td><td>as in DIHARD and CHiME; the authors' recommended setup</td></tr>
+    </tbody></table></div>
+    <p style="margin-top:14px">A <span class="def" title="A window around each reference speaker boundary that is excluded from scoring, to forgive annotation imprecision.">collar</span> of 0.25 s means ±0.25 s around every reference boundary is not scored — which, on a corpus of short turns, can remove a large fraction of the audio (Table 5: between 13 309 s and 52 317 s of AMI speech is scored depending on the protocol).</p>
+  </div>
+  <figure class="fig wide">
+    <h4 style="margin-top:0">DER anatomy on a toy example</h4>
+    <div class="controls">
+      <label class="toggle"><input type="checkbox" id="derCollar"> 0.25 s collar</label>
+      <label class="toggle"><input type="checkbox" id="derOverlap" checked> score overlapped speech</label>
+      <label class="toggle"><input type="checkbox" id="derSysVad"> use a (bad) system VAD instead of oracle</label>
+      <label class="toggle"><input type="checkbox" id="derSwap"> inject a speaker confusion</label>
+      <label class="toggle"><input type="checkbox" id="derShift"> shift boundaries by +0.2 s</label>
+    </div>
+    <div class="svgbox" id="derSvg"></div>
+    <div class="der-bar" id="derBar"></div>
+    <div class="swatches"><span class="sw"><i style="background:var(--ok)"></i>correct</span><span class="sw"><i style="background:var(--miss)"></i>missed speech</span><span class="sw"><i style="background:var(--fa)"></i>false alarm</span><span class="sw"><i style="background:var(--conf)"></i>speaker confusion</span><span class="sw"><i style="background:var(--sil)"></i>not scored (silence or collar or excluded overlap)</span></div>
+    <div class="der-stats" id="derStats"></div>
+    <figcaption><span class="tag toy">toy example</span> Reference (top) vs hypothesis (bottom) for a 12-second clip with an overlap at 4.5–5.5 s. The hypothesis in its default state is what an oracle-VAD, no-overlap system like VBx produces when its clustering is perfect: the only error is the missed second speaker in the overlap. Toggle the collar and the overlap option to see how the three evaluation setups change the same system's DER; the other toggles inject the error types that VBx cannot produce (false alarms) or produces when clustering fails (confusion).</figcaption>
+  </figure>
+
+  <div class="prose">
+    <h3>7.2 CALLHOME <span class="src">Table 4, §5.1</span></h3>
+    <p>499 telephone conversations in six languages, 2–7 speakers (87% have 2 or 3), about 15 h of speech after VAD. Under the forgiving setup VBx reaches <strong>4.42% DER</strong>, better than every published system the paper compares against. Scoring overlap (fair) raises it to 14.21% — almost all of the increase is the overlap the model cannot output — and removing the collar (full) raises it to 21.77%.</p>
+  </div>
+  <figure class="fig wide">
+    <div class="chart-tabs" id="chTabs"></div>
+    <div class="svgbox" id="chSvg"></div>
+    <figcaption id="chCap"></figcaption>
+  </figure>
+  <div class="prose">
+    <h3>7.3 AMI <span class="src">Tables 5–6, §4, §5.2</span></h3>
+    <p>AMI (100 h of meetings, 171 recordings, 3 sites) had no standard diarization protocol: published works mix three partitions, five sets of references, two audio types and several scoring setups. The paper replicates each competing protocol to compare fairly (Table 5), then proposes a new one (§4.2): the official Full-corpus-ASR partition (no speaker overlap between train/dev/eval), references derived from the v1.6.2 manual annotations using <em>words only</em> (vocal sounds such as laughter discarded), adjacent same-speaker words merged, pauses kept. Results under that protocol (Table 6) are in the chart above; the condensed literature comparison is below.</p>
+  </div>
+  <figure class="fig wide">
+    <div class="scroll-x"><table class="t" id="t5">
+      <thead><tr><th>Partition · references · audio</th><th>Setup</th><th class="num">Scored speech dev/eval (s)</th><th>System</th><th class="num">Dev DER</th><th class="num">Eval DER</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="2">Pyannote · Pyannote · Mix-Headset</td><td>forgiving</td><td class="num">29 200 / 29 609</td><td>Bredin et al. (2020)</td><td class="num">–</td><td class="num">4.6</td></tr>
+        <tr class="hl"><td>forgiving</td><td class="num"></td><td>VBx</td><td class="num">2.14</td><td class="num">2.17</td></tr>
+        <tr><td rowspan="3">Pyannote · Pyannote · Mix-Headset</td><td>full</td><td class="num">54 051 / 52 317</td><td>Bredin et al. (2020)</td><td class="num">–</td><td class="num">24.8</td></tr>
+        <tr><td>full</td><td class="num"></td><td>Bullock et al. (2020)</td><td class="num">–</td><td class="num">23.8</td></tr>
+        <tr class="hl"><td>full</td><td class="num"></td><td>VBx</td><td class="num">22.95</td><td class="num">22.85</td></tr>
+        <tr><td rowspan="2">Kaldi · force-aligned · beamformed array</td><td>forgiving</td><td class="num">15 053 / 14 080</td><td>Sun et al. (2020)</td><td class="num">16.4</td><td class="num">15.4</td></tr>
+        <tr class="hl"><td>forgiving</td><td class="num"></td><td>VBx</td><td class="num">1.32</td><td class="num">1.84</td></tr>
+        <tr><td rowspan="2">Kaldi · force-aligned · beamformed array</td><td>fair</td><td class="num">16 241 / 14 886</td><td>Sun et al. (2020)</td><td class="num">19.4</td><td class="num">17.8</td></tr>
+        <tr class="hl"><td>fair</td><td class="num"></td><td>VBx</td><td class="num">4.96</td><td class="num">4.67</td></tr>
+        <tr><td rowspan="2">Kaldi · Kaldi · Mix-Headset</td><td>forgiving</td><td class="num">18 743 / 18 219</td><td>Maciejewski et al. (2018)</td><td class="num" colspan="2">4.8 (dev+eval pooled)</td></tr>
+        <tr class="hl"><td>forgiving</td><td class="num"></td><td>VBx</td><td class="num">2.14</td><td class="num">3.02 (2.58 pooled)</td></tr>
+        <tr><td rowspan="3">Kaldi · Pyannote · Mix-Headset</td><td>full</td><td class="num">35 495 / 33 953</td><td>Raj et al. (2020a)</td><td class="num">–</td><td class="num">23.6</td></tr>
+        <tr><td>full</td><td class="num"></td><td>Raj et al. (2020b) — fusion of 3 systems with overlap handling</td><td class="num">21.6</td><td class="num"><b>20.5</b></td></tr>
+        <tr class="hl"><td>full</td><td class="num"></td><td>VBx</td><td class="num">22.63</td><td class="num">23.47</td></tr>
+        <tr><td rowspan="2">Kaldi · Pyannote · Mix-Headset</td><td>no collar, no overlap</td><td class="num">22 812 / 21 911</td><td>Raj et al. (2020b)</td><td class="num">7.7</td><td class="num">5.2</td></tr>
+        <tr class="hl"><td>no collar, no overlap</td><td class="num"></td><td>VBx</td><td class="num">4.08</td><td class="num">3.80</td></tr>
+        <tr><td rowspan="3">Kaldi no-TNO · work-specific · beamformed array</td><td>forgiving</td><td class="num">14 545 / 13 309</td><td>Pal et al. (2020), system A</td><td class="num">5.02</td><td class="num">4.92</td></tr>
+        <tr><td>forgiving</td><td class="num"></td><td>Pal et al. (2020), system B</td><td class="num">6.21</td><td class="num"><b>2.87</b></td></tr>
+        <tr class="hl"><td>forgiving</td><td class="num"></td><td>VBx</td><td class="num">4.27</td><td class="num">4.58</td></tr>
+      </tbody></table></div>
+    <figcaption><span class="tag art">article</span> Condensed from Table 5 (DER only; the table also reports SER). VBx is best in every protocol except two: Raj et al. (2020b) under the full setup, which fuses three systems <em>with</em> overlap handling and is beaten by VBx as soon as overlap is excluded from scoring; and one eval number from Pal et al. (2020) that the authors argue is an outlier (its dev DER is 6.21, more than double its eval DER, and it would not have been selected on dev).</figcaption>
+  </figure>
+  <div class="prose">
+    <h3>7.4 DIHARD II <span class="src">Table 7, §5.3</span></h3>
+    <p>192 dev / 194 eval recordings (≈18 h / 17 h) from many domains with 1–10 speakers. VBx obtains 18.19% / 18.55% DER (dev / eval, full setup). This is <em>not</em> the best number ever published: the authors' own challenge system (Landini et al., 2020) and Lin et al. (2020b) are lower, but both adapt to the DIHARD dev set and the former adds overlap handling and resegmentation. Against the same systems <em>without</em> dev-set adaptation (bracketed values in Table 7: 19.14 and 19.46 on eval), the un-adapted VBx is better. Note the JER column: VBx and AHC land on almost the same JER (≈43.9) despite a 5-point DER gap; the paper attributes this to tuning for DER, which does not reward keeping low-speech speakers alive.</p>
+    <p class="note crit"><span class="tag mine">critical reading</span> There is a small internal inconsistency: §5.3 says the fair setup gives 11.75% / 12.41% DER, while Table 7 lists 12.23% / 12.29%. The charts use the table values.</p>
+    <h3>7.5 Ablations</h3>
+    <p>The paper contains no ablation study in the usual sense. The one controlled comparison is <strong>AHC-only vs AHC + VBx</strong> with the same x-vectors, PLDA and VAD, reported on every dataset and setup (the "AHC" rows). That comparison isolates the value of the Bayesian HMM step: it cuts speaker error roughly in half everywhere (e.g. CALLHOME forgiving 8.10 → 4.42; AMI Mix-Headset full SER 6.87 → 4.43; DIHARD II eval SER 13.89 → 8.85), while Miss — the overlap — is untouched because neither system can output overlap. The three evaluation setups act as a sensitivity analysis of the <em>metric</em>, not of the model.</p>
+  </div>
+</section>
+
+<!-- ============================= 8. LIMITATIONS ============================= -->
+<section class="sec" id="limits">
+  <div class="prose">
+    <div class="sec-kicker"><b>8</b> Limitations and open questions</div>
+    <h2>What the paper says, and what I would add</h2>
+    <h3>Stated in the article <span class="tag art">article</span></h3>
+    <ul>
+      <li><strong>No overlap handling.</strong> Each x-vector belongs to one state (§2.1); overlapped speech is always missed, which costs ~10 absolute DER points on CALLHOME between forgiving and fair setups (§5.1).</li>
+      <li><strong>Oracle VAD.</strong> All results assume ground-truth speech boundaries; combining with a real VAD is left as future work (§6), and the comparison to systems with their own VAD (Horiguchi et al., 2020, 15.29% on a CALLHOME subset) is not apples-to-apples (§5.1).</li>
+      <li><strong>Cannot add speakers.</strong> Inference never converges to more speakers than AHC initialised (footnote 7).</li>
+      <li><strong>Frame-independence assumption.</strong> Heavily overlapping windows violate the HMM's independence of observations; F<sub>A</sub> is a heuristic patch (§2.5).</li>
+      <li><strong>PLDA mismatch.</strong> Trained on whole-recording x-vectors, applied to 1.5 s windows; reported as harmless but not analysed (§3.1.3).</li>
+      <li><strong>DER vs JER.</strong> Tuning for DER does not give optimal JER; the two can disagree (§5.3).</li>
+      <li><strong>No cross-dataset adaptation</strong> by design; adapted systems do beat it on DIHARD II (§5.3).</li>
+      <li><strong>Evaluation hygiene.</strong> AMI comparisons in the literature are mostly invalid because protocols differ; the paper's proposed protocol is a contribution precisely because this was unsolved (§4).</li>
+    </ul>
+    <h3>My critical reading <span class="tag mine">critical reading</span></h3>
+    <ul>
+      <li><strong>Extractor vs clustering is not disentangled.</strong> The headline comparisons pit "ResNet101 x-vectors + VBx" against systems with different, often weaker, embeddings. The AHC baseline shows VBx helps on top of these x-vectors, but there is no experiment running VBx on a standard Kaldi x-vector, so the share of the gain due to the 8 540-hour ResNet101 is unknown. The conclusion's claim that VBx is "complementary" to new embeddings is plausible but untested here.</li>
+      <li><strong>Hyper-parameters are tuned per dataset and not reported.</strong> F<sub>A</sub>, F<sub>B</sub>, P<sub>loop</sub> differ per corpus; with no values in the text, the sensitivity of the results to them cannot be judged from the paper. A sweep plot would have been more informative than Table 5's protocol replications.</li>
+      <li><strong>"State of the art" is conditional.</strong> On DIHARD II the claim holds only against un-adapted systems; on AMI, only against single systems without overlap handling. The abstract's wording is stronger than the result tables.</li>
+      <li><strong>No variance or significance.</strong> Results are single runs on single splits; CALLHOME uses one hyper-parameter setting chosen to be "close to optimal" on both halves and then evaluated on the whole set, which is a mild form of test-set tuning. The dismissal of Pal et al.'s 2.87 as an outlier is reasonable but is an argument, not evidence.</li>
+      <li><strong>The 0.25 s resolution floor.</strong> Segment boundaries can only fall on the x-vector grid; under the full (no-collar) setup this alone contributes error at every speaker change. The paper advocates the full setup but does not quantify this floor.</li>
+      <li><strong>Open questions the paper invites:</strong> how far does F<sub>A</sub> deviate from 1 and could the window correlation be modelled rather than scaled away; can the HMM be extended with overlap states (two-speaker states) without breaking the diagonal-matrix efficiency; and what happens with a system VAD, where FA ≠ 0 and the π-pruning interacts with spurious speech.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============================= 9. GLOSSARY ============================= -->
+<section class="sec" id="glossary">
+  <div class="prose"><div class="sec-kicker"><b>9</b> Glossary</div><h2>Terms used on this page</h2></div>
+  <div class="gloss wide">
+    <div><b>Speaker diarization</b> Partitioning audio into speaker-homogeneous segments with anonymous labels ("who spoke when").</div>
+    <div><b>x-vector</b> Fixed-length speaker embedding from a neural network with statistics pooling (Snyder et al., 2018); here 256-d from a ResNet101.</div>
+    <div><b>PLDA</b> Probabilistic LDA: Gaussian model with separate between- and within-speaker covariances, used to compare embeddings.</div>
+    <div><b>Two-covariance model</b> The simplest PLDA: speaker means ~ N(μ, Σ<sub>ac</sub>), embeddings ~ N(mean, Σ<sub>wc</sub>).</div>
+    <div><b>LDA</b> Linear discriminant analysis: projection maximising between- vs within-class scatter; here derived from PLDA parameters (Eq. 3).</div>
+    <div><b>Length normalisation</b> Scaling each embedding to unit norm so the distribution better matches Gaussian PLDA assumptions.</div>
+    <div><b>AHC</b> Agglomerative hierarchical clustering: start with one cluster per item, repeatedly merge the most similar pair until a threshold.</div>
+    <div><b>HMM / ergodic HMM</b> Hidden Markov model; ergodic means any state can transition to any state.</div>
+    <div><b>Bayesian HMM</b> HMM whose state-distribution parameters (here y<sub>s</sub>) are latent variables with priors rather than point estimates.</div>
+    <div><b>Variational Bayes (VB)</b> Approximating an intractable posterior by maximising a lower bound (ELBO) over a tractable family.</div>
+    <div><b>Mean-field</b> The VB assumption that the approximate posterior factorises, here q(Z)q(Y).</div>
+    <div><b>ELBO</b> Evidence lower bound: log-likelihood minus KL terms; increasing it tightens the approximation.</div>
+    <div><b>Responsibility γ<sub>ts</sub></b> Posterior probability that x-vector t was produced by speaker s; a soft alignment.</div>
+    <div><b>Forward–backward</b> Dynamic programming over an HMM that yields per-time state posteriors in O(T·S²).</div>
+    <div><b>ARD</b> Automatic relevance determination: a Bayesian model's tendency to switch off unneeded components (here, speakers via π<sub>s</sub> → 0).</div>
+    <div><b>F<sub>A</sub>, F<sub>B</sub>, P<sub>loop</sub></b> VBx's three tuned scalars: acoustic scale, speaker regularisation, self-loop probability.</div>
+    <div><b>AAM loss</b> Additive angular margin softmax (Deng et al., 2019): classification loss that enforces a margin between classes on the unit sphere.</div>
+    <div><b>Statistics pooling</b> Mean and standard deviation of activations over time; converts a sequence to a fixed-length vector.</div>
+    <div><b>VAD / oracle VAD</b> Voice activity detection; "oracle" uses the reference speech/non-speech labels.</div>
+    <div><b>DER</b> Diarization error rate: (miss + false alarm + speaker confusion) / total reference speech, after optimal speaker mapping.</div>
+    <div><b>SER</b> Speaker error (confusion) component of DER.</div>
+    <div><b>JER</b> Jaccard error rate: per-speaker Jaccard-based error averaged equally over reference speakers.</div>
+    <div><b>Collar</b> Time window around reference boundaries excluded from scoring (0.25 s in forgiving/fair setups).</div>
+    <div><b>Forgiving / fair / full</b> The paper's three scoring setups: collar + no overlap; collar + overlap; no collar + overlap.</div>
+    <div><b>RTTM</b> Rich Transcription Time Marked: NIST text format listing segments (file, onset, duration, speaker).</div>
+    <div><b>Mix-Headset / beamformed</b> AMI audio types: sum of close-talking headset mics vs. microphone-array audio enhanced with BeamformIt.</div>
+  </div>
+</section>
+
+<!-- ============================= 10. TAKEAWAYS ============================= -->
+<section class="sec" id="takeaways">
+  <div class="prose"><div class="sec-kicker"><b>10</b> Key takeaways</div><h2>If you remember six things</h2>
+  <ol class="take">
+    <li><strong>VBx is a clustering algorithm, not a network.</strong> It is variational inference in a Bayesian HMM whose states are speakers and whose emissions are a PLDA model over x-vectors. Nothing in it is trained on diarization data.</li>
+    <li><strong>Three ingredients do the work:</strong> a strong frozen ResNet101 x-vector extractor, a PLDA prior that lets each speaker be summarised by one latent vector with a posterior, and an HMM transition structure (P<sub>loop</sub>) that enforces temporal continuity.</li>
+    <li><strong>The number of speakers is found by pruning.</strong> AHC deliberately over-segments; the π<sub>s</sub> update (Eq. 24) drives unneeded speakers to zero. F<sub>B</sub> sets how eagerly.</li>
+    <li><strong>Everything is diagonal.</strong> The PLDA-derived transform makes Λ diagonal and Σ<sub>wc</sub> = I, so speaker precisions L<sub>s</sub> are diagonal and the whole iteration is first-order statistics plus one forward–backward pass.</li>
+    <li><strong>It wins on CALLHOME, AMI and DIHARD II without adaptation</strong> — 4.42% forgiving DER on CALLHOME, 2.10% on AMI Mix-Headset, 18.55% full DER on DIHARD II eval — but every number assumes oracle VAD and no overlap handling, and the AHC → VBx gain is on confusion only.</li>
+    <li><strong>Read the scoring setup before the number.</strong> The same CALLHOME system scores 4.42, 14.21 or 21.77% DER depending on collar and overlap; the paper's push for the "full" setup and a standard AMI protocol is as much a contribution as the model.</li>
+  </ol>
+  </div>
+</section>
+
+<footer class="wrap">
+  <div class="prose">
+    <p>Source: F. Landini, J. Profant, M. Diez, L. Burget, "Bayesian HMM clustering of x-vector sequences (VBx) in speaker diarization: Theory, implementation and analysis on standard tasks", <em>Computer Speech &amp; Language</em> 71 (2022) 101254. Code and recipes released by the authors at github.com/BUTSpeechFIT/VBx and github.com/phonexiaresearch/VBx-training-recipe; AMI protocol at github.com/BUTSpeechFIT/AMI-diarization-setup. The interactive examples on this page use a 2-D implementation of the paper's update equations written for illustration; all numeric results shown in charts are transcribed from the paper's tables.</p>
+  </div>
+</footer>
+</main>
+<script>
+/* ===== VBx toy engine: 2-D implementation of the update equations of Landini et al. (2022) ===== */
+const VBX = (() => {
+  // ---------- random ----------
+  function rng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function gauss(r) {
+    const u = 1 - r(), v = r();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  }
+  const lse = (arr) => {
+    let m = -Infinity;
+    for (const v of arr) if (v > m) m = v;
+    if (m === -Infinity) return -Infinity;
+    let s = 0;
+    for (const v of arr) s += Math.exp(v - m);
+    return m + Math.log(s);
+  };
+
+  // ---------- toy data ----------
+  // Speaker means live in the PLDA-transformed space: m_s ~ N(0, Lambda), within-speaker cov = I.
+  function makeMeans(K, lambda, seed) {
+    // fixed, well-separated directions so colours stay stable across re-runs
+    const base = [[1, 0.15], [-0.55, 0.9], [-0.6, -0.85], [0.75, -0.7]];
+    const r = rng(seed * 7 + 1);
+    return base.slice(0, K).map(([a, b]) => [a * Math.sqrt(lambda[0]) * 1.5 + 0.2 * gauss(r), b * Math.sqrt(lambda[1]) * 1.5 + 0.2 * gauss(r)]);
+  }
+  // Generate a conversation: z_t from an HMM with true loop prob, x_t = m_{z_t} + spread * N(0,I)
+  function genConversation({ K = 3, T = 80, pLoopTrue = 0.9, spread = 1.0, lambda = [4, 4], seed = 3, overlap = [] }) {
+    const r = rng(seed);
+    const means = makeMeans(K, lambda, seed);
+    const z = [];
+    // first K turns visit every speaker once (in random order) so all speakers are present
+    const order = Array.from({ length: K }, (_, i) => i); for (let i = K - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    let cur = order[0], turn = 0;
+    for (let t = 0; t < T; t++) {
+      if (t > 0 && r() > pLoopTrue) { turn++; if (turn < K) cur = order[turn]; else { let n = Math.floor(r() * (K - 1)); if (n >= cur) n++; cur = n; } }
+      z.push(cur);
+    }
+    const X = [], mix = new Array(T).fill(-1);
+    for (let t = 0; t < T; t++) {
+      let m = means[z[t]];
+      for (const o of overlap) if (t >= o.from && t < o.to) { // overlapped frames: mixture of two speakers
+        const m2 = means[o.with]; m = [(m[0] + m2[0]) / 2, (m[1] + m2[1]) / 2]; mix[t] = o.with;
+      }
+      X.push([m[0] + spread * gauss(r), m[1] + spread * gauss(r)]);
+    }
+    return { X, zTrue: z, means, mix, lambda };
+  }
+  // Build from an explicit timeline (walkthrough): frames = [{spk, with|-1}], returns same shape
+  function genFromFrames(frames, { K = 3, spread = 1.0, lambda = [4, 4], seed = 11 }) {
+    const r = rng(seed);
+    const means = makeMeans(K, lambda, seed);
+    const X = [], z = [], mix = [];
+    for (const f of frames) {
+      let m = means[f.spk];
+      if (f.with >= 0) { const m2 = means[f.with]; m = [(m[0] + m2[0]) / 2, (m[1] + m2[1]) / 2]; }
+      X.push([m[0] + spread * gauss(r), m[1] + spread * gauss(r)]);
+      z.push(f.spk); mix.push(f.with);
+    }
+    return { X, zTrue: z, means, mix, lambda };
+  }
+
+  // ---------- AHC on cosine similarity (average linkage), stop at nClusters ----------
+  function ahc(X, nClusters) {
+    const n = X.length;
+    const norm = X.map(v => { const l = Math.hypot(v[0], v[1]) || 1e-9; return [v[0] / l, v[1] / l]; });
+    const sim = (i, j) => norm[i][0] * norm[j][0] + norm[i][1] * norm[j][1];
+    let clusters = norm.map((_, i) => [i]);
+    const linkage = (A, B) => { let s = 0; for (const i of A) for (const j of B) s += sim(i, j); return s / (A.length * B.length); };
+    while (clusters.length > nClusters) {
+      let best = -Infinity, bi = 0, bj = 1;
+      for (let i = 0; i < clusters.length; i++) for (let j = i + 1; j < clusters.length; j++) {
+        const l = linkage(clusters[i], clusters[j]); if (l > best) { best = l; bi = i; bj = j; }
+      }
+      clusters[bi] = clusters[bi].concat(clusters[bj]); clusters.splice(bj, 1);
+    }
+    // order clusters by first appearance so labels are stable
+    clusters.sort((a, b) => Math.min(...a) - Math.min(...b));
+    const labels = new Array(n);
+    clusters.forEach((c, k) => c.forEach(i => labels[i] = k));
+    return labels;
+  }
+
+  // ---------- VBx ----------
+  function init(X, lambda, labels, S, { FA = 1, FB = 1, pLoop = 0.9 } = {}) {
+    const T = X.length, D = 2;
+    const gamma = Array.from({ length: T }, (_, t) => { const g = new Array(S).fill(0); g[Math.min(labels[t], S - 1)] = 1; return g; });
+    const rho = X.map(x => [Math.sqrt(lambda[0]) * x[0], Math.sqrt(lambda[1]) * x[1]]);   // Eq. 18, V = Lambda^{1/2} diagonal
+    const st = { T, S, D, X, rho, lambda, gamma, pi: new Array(S).fill(1 / S), FA, FB, pLoop,
+      alpha: Array.from({ length: S }, () => [0, 0]), linv: Array.from({ length: S }, () => [1, 1]),
+      logpbar: null, logpX: NaN, elbo: [], iter: 0, history: [] };
+    return st;
+  }
+  function updateQY(st) {          // Eqs. 15-17
+    const c = st.FA / st.FB;
+    for (let s = 0; s < st.S; s++) {
+      let n = 0; const acc = [0, 0];
+      for (let t = 0; t < st.T; t++) { const g = st.gamma[t][s]; n += g; acc[0] += g * st.rho[t][0]; acc[1] += g * st.rho[t][1]; }
+      const L = [1 + c * n * st.lambda[0], 1 + c * n * st.lambda[1]];
+      st.linv[s] = [1 / L[0], 1 / L[1]];
+      st.alpha[s] = [c * st.linv[s][0] * acc[0], c * st.linv[s][1] * acc[1]];
+    }
+  }
+  function logPbar(st) {           // Eq. 23 (constant terms dropped — they cancel in Eq. 19)
+    const out = [];
+    for (let t = 0; t < st.T; t++) {
+      const row = [];
+      for (let s = 0; s < st.S; s++) {
+        const a = st.alpha[s], l = st.linv[s];
+        const v = st.rho[t][0] * a[0] + st.rho[t][1] * a[1]
+          - 0.5 * (st.lambda[0] * (l[0] + a[0] * a[0]) + st.lambda[1] * (l[1] + a[1] * a[1]));
+        row.push(st.FA * v);
+      }
+      out.push(row);
+    }
+    return out;
+  }
+  function updateQZ(st) {          // Eqs. 19-22 (forward-backward in the log domain) and Eq. 24 (pi)
+    const { T, S, pLoop } = st;
+    const lp = logPbar(st); st.logpbar = lp;
+    const logPi = st.pi.map(p => p > 0 ? Math.log(p) : -Infinity);
+    const logTr = (sp, s) => Math.log((1 - pLoop) * st.pi[s] + (s === sp ? pLoop : 0) || 0); // Eq. 1
+    const A = Array.from({ length: T }, () => new Array(S).fill(-Infinity));
+    const B = Array.from({ length: T }, () => new Array(S).fill(0));
+    for (let s = 0; s < S; s++) A[0][s] = lp[0][s] + logPi[s];            // A(0,s) = pi_s
+    for (let t = 1; t < T; t++) for (let s = 0; s < S; s++) {
+      const tmp = []; for (let sp = 0; sp < S; sp++) tmp.push(A[t - 1][sp] + logTr(sp, s));
+      A[t][s] = lp[t][s] + lse(tmp);
+    }
+    for (let t = T - 2; t >= 0; t--) for (let s = 0; s < S; s++) {
+      const tmp = []; for (let sp = 0; sp < S; sp++) tmp.push(B[t + 1][sp] + lp[t + 1][sp] + logTr(s, sp));
+      B[t][s] = lse(tmp);
+    }
+    const logpX = lse(A[T - 1]); st.logpX = logpX;
+    for (let t = 0; t < T; t++) for (let s = 0; s < S; s++) st.gamma[t][s] = Math.exp(A[t][s] + B[t][s] - logpX);
+    // Eq. 24: pi_s ∝ gamma_1s + (1-pLoop) pi_s / pX * sum_{t>=2} sum_{s'} A(t-1,s') pbar(x_t|s) B(t,s)
+    const newPi = [];
+    for (let s = 0; s < S; s++) {
+      const terms = [];
+      for (let t = 1; t < T; t++) terms.push(lse(A[t - 1]) + lp[t][s] + B[t][s] - logpX);
+      const nEnter = Math.exp(lse(terms));
+      newPi.push(st.gamma[0][s] + (1 - pLoop) * st.pi[s] * nEnter);
+    }
+    const Z = newPi.reduce((a, b) => a + b, 0);
+    st.pi = newPi.map(p => p / Z);
+  }
+  function elbo(st) {              // Eq. 25
+    let acc = st.logpX;
+    for (let s = 0; s < st.S; s++) {
+      const l = st.linv[s], a = st.alpha[s];
+      acc += st.FB / 2 * (st.D + Math.log(l[0]) + Math.log(l[1]) - (l[0] + l[1]) - (a[0] * a[0] + a[1] * a[1]));
+    }
+    return acc;
+  }
+  function iterate(st) {
+    updateQY(st); updateQZ(st);
+    const e = elbo(st); st.elbo.push(e); st.iter++;
+    return e;
+  }
+  function snapshot(st) {
+    return { gamma: st.gamma.map(r => r.slice()), pi: st.pi.slice(), alpha: st.alpha.map(a => a.slice()), linv: st.linv.map(a => a.slice()), elbo: st.elbo.slice(), iter: st.iter };
+  }
+  function run(st, maxIter = 30, tol = 1e-4) {
+    st.history = [snapshot(st)];
+    for (let i = 0; i < maxIter; i++) {
+      const e = iterate(st); st.history.push(snapshot(st));
+      if (i > 0 && Math.abs(e - st.elbo[st.elbo.length - 2]) < tol) break;
+    }
+    return st;
+  }
+  const hardAlign = (gamma) => gamma.map(g => g.indexOf(Math.max(...g)));
+
+  // ---------- DER scorer (NIST md-eval style, frame-based, optimal speaker mapping) ----------
+  function scoreDER(ref, hyp, { collar = 0, scoreOverlap = true, dur = null, step = 0.01 } = {}) {
+    const end = dur ?? Math.max(...ref.map(s => s.end), ...hyp.map(s => s.end));
+    const nF = Math.round(end / step);
+    const refSpk = [...new Set(ref.map(s => s.spk))], hypSpk = [...new Set(hyp.map(s => s.spk))];
+    const active = (segs, t) => segs.filter(s => t >= s.start && t < s.end).map(s => s.spk);
+    const bounds = ref.flatMap(s => [s.start, s.end]);
+    const frames = [];
+    for (let i = 0; i < nF; i++) {
+      const t = (i + 0.5) * step;
+      const R = active(ref, t), H = active(hyp, t);
+      let scored = true;
+      if (collar > 0 && bounds.some(b => Math.abs(t - b) < collar)) scored = false;
+      if (!scoreOverlap && R.length > 1) scored = false;
+      frames.push({ t, R, H, scored });
+    }
+    // overlap matrix hyp x ref over scored frames
+    const ov = {}; for (const h of hypSpk) { ov[h] = {}; for (const r of refSpk) ov[h][r] = 0; }
+    for (const f of frames) if (f.scored) for (const h of f.H) for (const r of f.R) ov[h][r] += 1;
+    // brute-force best one-to-one mapping
+    let best = -1, bestMap = {};
+    const perm = (hs, used, map) => {
+      if (hs.length === 0) { let tot = 0; for (const h in map) tot += ov[h][map[h]]; if (tot > best) { best = tot; bestMap = { ...map }; } return; }
+      const [h, ...rest] = hs;
+      perm(rest, used, map); // h unmapped
+      for (const r of refSpk) if (!used.has(r)) { used.add(r); map[h] = r; perm(rest, used, map); delete map[h]; used.delete(r); }
+    };
+    perm(hypSpk, new Set(), {});
+    let miss = 0, fa = 0, conf = 0, total = 0, scoredFrames = 0;
+    const perFrame = [];
+    for (const f of frames) {
+      if (!f.scored) { perFrame.push({ t: f.t, kind: 'unscored' }); continue; }
+      scoredFrames++;
+      const nR = f.R.length, nH = f.H.length;
+      const mapped = f.H.map(h => bestMap[h]).filter(r => r !== undefined);
+      const nC = f.R.filter(r => mapped.includes(r)).length;
+      const m = Math.max(nR - nH, 0), a = Math.max(nH - nR, 0), c = Math.min(nR, nH) - nC;
+      miss += m; fa += a; conf += c; total += nR;
+      perFrame.push({ t: f.t, kind: m ? 'miss' : a ? 'fa' : c ? 'conf' : (nR ? 'ok' : 'sil') });
+    }
+    const k = step;
+    return { miss: miss * k, fa: fa * k, conf: conf * k, total: total * k, der: total ? (miss + fa + conf) / total : 0, map: bestMap, perFrame, scoredSeconds: scoredFrames * k };
+  }
+
+  return { rng, genConversation, genFromFrames, ahc, init, iterate, run, hardAlign, snapshot, scoreDER, lse };
+})();
+if (typeof module !== 'undefined') module.exports = VBX;
+</script>
+<script>
+/* ===== page UI ===== */
+const SPK = ['var(--spkA)', 'var(--spkB)', 'var(--spkC)', 'var(--spkD)', 'var(--spkE)', '#7fb069', '#d4a5a5'];
+const SPKNAME = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+const $ = (id) => document.getElementById(id);
+const svgEl = (tag, attrs = {}, parent) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const txt = (parent, x, y, s, attrs = {}) => { const t = svgEl('text', { x, y, fill: 'var(--ink)', 'font-size': 12, 'font-family': 'inherit', ...attrs }, parent); t.textContent = s; return t; };
+function newSvg(container, w, h) { container.innerHTML = ''; const s = svgEl('svg', { viewBox: `0 0 ${w} ${h}`, width: '100%', role: 'img' }, container); s.style.fontFamily = 'var(--font-body)'; return s; }
+
+// tooltip
+const tip = $('tip');
+function bindTip(el, html) {
+  const show = (e) => { tip.innerHTML = html; tip.classList.add('on'); move(e); };
+  const move = (e) => { const x = e.clientX, y = e.clientY; tip.style.left = Math.min(x + 14, window.innerWidth - 270) + 'px'; tip.style.top = (y + 14) + 'px'; };
+  el.addEventListener('mouseenter', show); el.addEventListener('mousemove', move); el.addEventListener('mouseleave', () => tip.classList.remove('on'));
+  el.addEventListener('focus', (e) => { tip.innerHTML = html; tip.classList.add('on'); const r = el.getBoundingClientRect(); tip.style.left = r.left + 'px'; tip.style.top = (r.bottom + 6) + 'px'; });
+  el.addEventListener('blur', () => tip.classList.remove('on'));
+}
+
+// theme
+(function () {
+  const btn = $('themeBtn'); const root = document.documentElement;
+  const apply = () => { const dark = root.getAttribute('data-theme') === 'dark' || (!root.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches); btn.textContent = dark ? 'Light theme' : 'Dark theme'; };
+  btn.addEventListener('click', () => { const dark = root.getAttribute('data-theme') === 'dark' || (!root.getAttribute('data-theme') && matchMedia('(prefers-color-scheme: dark)').matches); root.setAttribute('data-theme', dark ? 'light' : 'dark'); apply(); });
+  apply();
+})();
+
+// nav active + progress
+(function () {
+  const links = [...document.querySelectorAll('#navlinks a')];
+  const secs = links.map(a => document.querySelector(a.getAttribute('href')));
+  const bar = $('progressBar');
+  const update = () => {
+    const sc = window.scrollY + 90; let cur = 0;
+    secs.forEach((s, i) => { if (s && s.offsetTop <= sc) cur = i; });
+    links.forEach((a, i) => a.classList.toggle('active', i === cur));
+    const h = document.documentElement.scrollHeight - window.innerHeight;
+    bar.style.width = (h > 0 ? Math.min(100, 100 * window.scrollY / h) : 0) + '%';
+    const act = links[cur]; if (act) act.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+  window.addEventListener('scroll', update, { passive: true }); window.addEventListener('resize', update); update();
+})();
+
+// architecture blocks
+(function () {
+  const blocks = [...document.querySelectorAll('.blk')];
+  blocks.forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.d; const panel = $(id); const open = panel.classList.contains('on');
+    document.querySelectorAll('.detail.on').forEach(p => p.classList.remove('on'));
+    blocks.forEach(x => x.classList.remove('open'));
+    if (!open) { panel.classList.add('on'); b.classList.add('open'); if (window.MathJax && MathJax.typesetPromise) MathJax.typesetPromise([panel]); panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+  }));
+})();
+
+// ---------- HMM topology figure (Fig. 1 reconstruction) ----------
+(function () {
+  const W = 760, H = 320; const svg = newSvg($('hmmFig'), W, H);
+  const defs = svgEl('defs', {}, svg);
+  const mk = svgEl('marker', { id: 'arr', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' }, defs);
+  svgEl('path', { d: 'M0,0 L10,5 L0,10 z', fill: 'var(--muted)' }, mk);
+  const states = [{ x: 150, y: 110 }, { x: 380, y: 60 }, { x: 610, y: 110 }];
+  const nn = { x: 380, y: 240 };
+  const pl = 0.85, pi = [0.45, 0.35, 0.20];
+  // non-emitting -> states
+  states.forEach((s, i) => {
+    const p = svgEl('path', { d: `M${nn.x},${nn.y - 18} Q${(nn.x + s.x) / 2},${(nn.y + s.y) / 2 + 30} ${s.x},${s.y + 36}`, fill: 'none', stroke: 'var(--muted)', 'stroke-width': 1.6, 'marker-end': 'url(#arr)' }, svg);
+    bindTip(p, `π<sub>${SPKNAME[i]}</sub> = ${pi[i]}: probability of entering speaker ${SPKNAME[i]} from the non-emitting node (also the initial-state probability)`);
+    txt(svg, (nn.x + s.x) / 2 + (i === 0 ? -34 : i === 2 ? 20 : 8), (nn.y + s.y) / 2 + 14, `π${SPKNAME[i]} = ${pi[i]}`, { 'font-size': 12, fill: 'var(--muted)' });
+    // state -> non-emitting
+    const p2 = svgEl('path', { d: `M${s.x + (i === 1 ? 20 : i === 0 ? 30 : -30)},${s.y + 30} Q${(nn.x + s.x) / 2 + (i === 0 ? 60 : i === 2 ? -60 : 40)},${(nn.y + s.y) / 2 - 20} ${nn.x + (i === 0 ? -8 : i === 2 ? 8 : 16)},${nn.y - 16}`, fill: 'none', stroke: 'var(--line-strong)', 'stroke-width': 1.4, 'stroke-dasharray': '4 3', 'marker-end': 'url(#arr)' }, svg);
+    bindTip(p2, `1 − P<sub>loop</sub> = ${(1 - pl).toFixed(2)}: leave speaker ${SPKNAME[i]} and go to the non-emitting node, then re-draw a speaker from π`);
+  });
+  // non-emitting node
+  const g0 = svgEl('g', {}, svg);
+  svgEl('circle', { cx: nn.x, cy: nn.y, r: 18, fill: 'var(--surface-2)', stroke: 'var(--muted)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }, g0);
+  txt(svg, nn.x, nn.y + 42, 'non-emitting node (initial state)', { 'text-anchor': 'middle', fill: 'var(--muted)' });
+  txt(svg, nn.x, nn.y + 58, 'emits nothing; immediately jumps to a speaker with prob. π', { 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11 });
+  bindTip(g0, 'Dummy state with no emission. Entering it costs (1 − P<sub>loop</sub>); leaving it to speaker s costs π<sub>s</sub>.');
+  // states and self loops
+  states.forEach((s, i) => {
+    const g = svgEl('g', { tabindex: 0 }, svg);
+    svgEl('path', { d: `M${s.x - 14},${s.y - 32} C${s.x - 40},${s.y - 80} ${s.x + 40},${s.y - 80} ${s.x + 14},${s.y - 32}`, fill: 'none', stroke: SPK[i], 'stroke-width': 2, 'marker-end': 'url(#arr)' }, g);
+    txt(svg, s.x, s.y - 68, `P_loop = ${pl}`, { 'text-anchor': 'middle', 'font-size': 12, fill: SPK[i] });
+    svgEl('circle', { cx: s.x, cy: s.y, r: 34, fill: SPK[i], 'fill-opacity': .18, stroke: SPK[i], 'stroke-width': 2.5 }, g);
+    txt(svg, s.x, s.y + 5, `speaker ${SPKNAME[i]}`, { 'text-anchor': 'middle', 'font-weight': 700, 'font-size': 13 });
+    const rows = states.map((_, j) => `p(${SPKNAME[j]}|${SPKNAME[i]}) = ${((1 - pl) * pi[j] + (i === j ? pl : 0)).toFixed(3)}`).join('<br>');
+    bindTip(g, `State ${SPKNAME[i]} — emits x<sub>t</sub> ~ N(Vy<sub>${SPKNAME[i]}</sub>, I).<br>Eq. 1 transitions (P<sub>loop</sub>=${pl}):<br>${rows}`);
+  });
+  txt(svg, 10, H - 8, 'Values are illustrative; P_loop is tuned and π is learned per recording.', { fill: 'var(--muted)', 'font-size': 11 });
+})();
+
+// ---------- PLDA figure ----------
+(function () {
+  const box = $('pldaFig'); const sl = $('pldaLam'), out = $('pldaLamV');
+  const W = 760, H = 330, cx = 300, cy = 165, sc = 24;
+  const r = VBX.rng(42); const g = () => { const u = 1 - r(), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+  const baseMeans = Array.from({ length: 4 }, () => [g(), g()]);
+  const noise = baseMeans.map(() => Array.from({ length: 22 }, () => [g(), g()]));
+  function draw() {
+    const lam = +sl.value; out.textContent = lam.toFixed(1);
+    const svg = newSvg(box, W, H);
+    svgEl('line', { x1: cx - 260, y1: cy, x2: cx + 260, y2: cy, stroke: 'var(--line)' }, svg);
+    svgEl('line', { x1: cx, y1: cy - 150, x2: cx, y2: cy + 150, stroke: 'var(--line)' }, svg);
+    const R = 2 * Math.sqrt(lam) * sc; // 2-sigma ellipse of prior on means (isotropic here)
+    const e = svgEl('ellipse', { cx, cy, rx: R, ry: R * 0.75, fill: 'var(--muted)', 'fill-opacity': .08, stroke: 'var(--muted)', 'stroke-dasharray': '5 4' }, svg);
+    bindTip(e, `Prior on speaker means: N(0, Λ) with λ = ${lam} (2σ ellipse). Eq. 4.`);
+    baseMeans.forEach((m, i) => {
+      const mx = cx + m[0] * Math.sqrt(lam) * sc, my = cy + m[1] * Math.sqrt(lam) * sc * 0.75;
+      const c = svgEl('circle', { cx: mx, cy: my, r: 2 * sc * 0.85, fill: SPK[i], 'fill-opacity': .08, stroke: SPK[i], 'stroke-width': 1.2 }, svg);
+      bindTip(c, `Speaker ${SPKNAME[i]}: x-vectors ~ N(m<sub>${SPKNAME[i]}</sub>, I) (2σ circle). Eq. 7.`);
+      noise[i].forEach(n => svgEl('circle', { cx: mx + n[0] * sc * 0.85, cy: my + n[1] * sc * 0.85, r: 3, fill: SPK[i], 'fill-opacity': .75 }, svg));
+      svgEl('circle', { cx: mx, cy: my, r: 7, fill: SPK[i], stroke: 'var(--surface)', 'stroke-width': 2 }, svg);
+    });
+    txt(svg, 14, 22, `λ / within-variance ratio = ${lam.toFixed(1)}  →  ${lam >= 6 ? 'well separated' : lam >= 2.5 ? 'separable' : 'heavily confusable'} speakers`, { fill: 'var(--muted)' });
+    txt(svg, W - 14, H - 10, 'd = 2 dimensions shown; the paper uses D = 128', { 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 });
+  }
+  sl.addEventListener('input', draw); draw();
+})();
+
+// ---------- training data figure (Tables 2-3) ----------
+(function () {
+  const data = [
+    { n: 'VoxCeleb1', h: 323, s: 1211, both: true }, { n: 'VoxCeleb2', h: 2290, s: 5994, both: true }, { n: 'CN-CELEB', h: 264, s: 973, both: true },
+    { n: 'Mixer (NIST SRE 04–10)', h: 3805, s: 4254, both: false }, { n: 'Switchboard', h: 1170, s: 2591, both: false }, { n: 'DeepMine', h: 688, s: 1858, both: false }];
+  const W = 900, H = 300, L = 190, R = 40, top = 30, bh = 32;
+  const svg = newSvg($('dataFig'), W, H);
+  const max = 4000, x = v => L + (W - L - R) * v / max;
+  [0, 1000, 2000, 3000, 4000].forEach(v => { svgEl('line', { x1: x(v), y1: top - 6, x2: x(v), y2: top + data.length * (bh + 8), stroke: 'var(--line)' }, svg); txt(svg, x(v), top - 10, v + ' h', { 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11 }); });
+  data.forEach((d, i) => {
+    const y = top + i * (bh + 8);
+    txt(svg, L - 10, y + bh / 2 + 4, d.n, { 'text-anchor': 'end', 'font-size': 12.5 });
+    const r = svgEl('rect', { x: x(0), y, width: x(d.h) - x(0), height: bh, rx: 4, fill: d.both ? 'var(--ext)' : 'var(--plda)', 'fill-opacity': .85 }, svg);
+    bindTip(r, `<b>${d.n}</b><br>${d.h.toLocaleString()} hours, ${d.s.toLocaleString()} speakers<br>${d.both ? 'used by both the 16 kHz and 8 kHz extractors (Tables 2, 3)' : '8 kHz extractor only (Table 3); downsampled + telephone codec'}`);
+    txt(svg, x(d.h) + 6, y + bh / 2 + 4, `${d.h} h · ${d.s} spk`, { 'font-size': 11, fill: 'var(--muted)' });
+  });
+  const ly = top + data.length * (bh + 8) + 14;
+  svgEl('rect', { x: L, y: ly, width: 14, height: 14, fill: 'var(--ext)', rx: 3 }, svg); txt(svg, L + 20, ly + 12, '16 kHz and 8 kHz extractors: 2 877 h, 8 178 speakers (Table 2)', { 'font-size': 12 });
+  svgEl('rect', { x: L + 420, y: ly, width: 14, height: 14, fill: 'var(--plda)', rx: 3 }, svg); txt(svg, L + 440, ly + 12, '8 kHz extractor only; total 8 540 h, 16 881 speakers (Table 3)', { 'font-size': 12 });
+})();
+
+// ---------- generic grouped / stacked bar chart ----------
+function barChart(container, { groups, ymax, ylabel = 'DER (%)', W = 980, H = 340, legend = [] }) {
+  const L = 54, R = 20, top = 36, bottom = 70;
+  const svg = newSvg(container, W, H);
+  const y = v => top + (H - top - bottom) * (1 - v / ymax);
+  const ticks = 5; for (let i = 0; i <= ticks; i++) { const v = ymax * i / ticks; svgEl('line', { x1: L, y1: y(v), x2: W - R, y2: y(v), stroke: 'var(--line)' }, svg); txt(svg, L - 8, y(v) + 4, v.toFixed(0), { 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 }); }
+  txt(svg, L - 8, top - 14, ylabel, { 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 });
+  const gw = (W - L - R) / groups.length;
+  groups.forEach((g, gi) => {
+    const nb = g.bars.length, bw = Math.min(46, (gw - 24) / nb), x0 = L + gi * gw + (gw - bw * nb) / 2;
+    g.bars.forEach((b, bi) => {
+      let acc = 0; const bx = x0 + bi * bw;
+      const segs = b.segs || [{ v: b.v, color: b.color, label: b.label || '' }];
+      segs.forEach(s => {
+        const r = svgEl('rect', { x: bx + 2, y: y(acc + s.v), width: bw - 4, height: Math.max(0, y(acc) - y(acc + s.v)), fill: s.color, rx: 2, 'fill-opacity': s.op ?? 1, stroke: s.stroke || 'none', 'stroke-dasharray': s.dash || 'none', 'stroke-width': s.stroke ? 1.5 : 0 }, svg);
+        bindTip(r, b.tip + (s.label ? `<br>${s.label}: ${s.v.toFixed(2)}` : ''));
+        acc += s.v;
+      });
+      txt(svg, bx + bw / 2, y(acc) - 5, acc.toFixed(2), { 'text-anchor': 'middle', 'font-size': 10.5, 'font-family': 'var(--font-mono)', fill: b.bold ? 'var(--ink)' : 'var(--muted)', 'font-weight': b.bold ? 700 : 400 });
+      if (b.name) { const t = txt(svg, bx + bw / 2, H - bottom + 14, b.name, { 'text-anchor': 'middle', 'font-size': 10.5, fill: 'var(--muted)' }); if (b.name.length > 9) t.setAttribute('transform', `rotate(-28 ${bx + bw / 2} ${H - bottom + 14})`); }
+    });
+    txt(svg, L + gi * gw + gw / 2, H - 14, g.label, { 'text-anchor': 'middle', 'font-size': 12, 'font-weight': 700 });
+  });
+  legend.forEach((l, i) => { svgEl('rect', { x: L + i * 190, y: 8, width: 12, height: 12, fill: l.color, rx: 2, 'fill-opacity': l.op ?? 1, stroke: l.stroke || 'none', 'stroke-dasharray': l.dash || 'none' }, svg); txt(svg, L + i * 190 + 17, 18, l.name, { 'font-size': 11.5, fill: 'var(--muted)' }); });
+}
+
+// ---------- results charts ----------
+(function () {
+  const vbxC = 'var(--vbx)', ahcC = 'var(--ahc)', litC = 'var(--front)', missC = 'var(--miss)';
+  const charts = {
+    'CALLHOME vs literature': () => {
+      const rows = [['Kaldi (Sell 2018)', 6.48], ['Zhang 2019', 7.60], ['McCree 2019', 7.10], ['Lin 2019', 6.63], ['Pal 2020', 6.76], ['Aronowitz 2020', 5.10], ['AHC baseline', 8.10], ['VBx', 4.42]];
+      barChart($('chSvg'), { ymax: 10, groups: [{ label: 'CALLHOME, forgiving setup (0.25 s collar, overlap excluded) — Table 4', bars: rows.map(([n, v]) => ({ name: n, v, color: n === 'VBx' ? vbxC : n.startsWith('AHC') ? ahcC : litC, bold: n === 'VBx', tip: `<b>${n}</b><br>DER ${v}% (forgiving). With oracle VAD and no overlap scored, DER = speaker error here.` })) }] });
+      $('chCap').innerHTML = '<span class="tag art">article</span> Table 4, forgiving setup. VBx beats every published system the authors found, and the AHC-only baseline using the same x-vectors shows the Bayesian HMM step alone removes almost half of the error (8.10 → 4.42).';
+    },
+    'CALLHOME scoring setups': () => {
+      const d = [{ s: 'forgiving', ahc: [8.10, 0], vbx: [4.42, 0] }, { s: 'fair', ahc: [7.53, 10.11], vbx: [4.10, 10.11] }, { s: 'full', ahc: [11.06, 14.55], vbx: [7.22, 14.55] }];
+      barChart($('chSvg'), { ymax: 30, legend: [{ name: 'speaker error (SER)', color: vbxC }, { name: 'missed speech = DER − SER (overlap)', color: missC, op: .55 }, { name: 'AHC baseline SER', color: ahcC }], groups: d.map(r => ({ label: r.s + (r.s === 'forgiving' ? ' (collar, no overlap)' : r.s === 'fair' ? ' (collar, overlap)' : ' (no collar, overlap)'), bars: [
+        { name: 'AHC', tip: `<b>AHC, ${r.s}</b> — Table 4`, segs: [{ v: r.ahc[0], color: ahcC, label: 'SER' }, { v: r.ahc[1], color: missC, op: .55, label: 'Miss (overlap)' }] },
+        { name: 'VBx', bold: true, tip: `<b>VBx, ${r.s}</b> — Table 4`, segs: [{ v: r.vbx[0], color: vbxC, label: 'SER' }, { v: r.vbx[1], color: missC, op: .55, label: 'Miss (overlap)' }] }] })) });
+      $('chCap').innerHTML = '<span class="tag art">article</span> Table 4, all three setups. Miss is derived as DER − SER (valid because FA = 0 under oracle VAD, §3.4). The missed part is identical for AHC and VBx — it is purely the overlapped speech neither can output — and it dominates once overlap is scored. VBx only improves the confusion part. JER on the full setup: AHC 35.48, VBx 34.02.';
+    },
+    'AMI (new protocol)': () => {
+      const T6 = { Beamformed: { dev: { forgiving: [[6.32, 0], [2.80, 0]], fair: [[6.43, 14.68], [2.57, 10.81]], full: [[8.68, 22.14], [4.20, 17.66]] }, eval: { forgiving: [[7.65, 0], [3.90, 0]], fair: [[8.82, 18.36], [4.69, 14.23]], full: [[10.93, 25.48], [6.28, 20.84]] } },
+        'Mix-Headset': { dev: { forgiving: [[3.90, 0], [1.56, 0]], fair: [[4.06, 12.31], [1.43, 9.68]], full: [[6.16, 19.61], [2.88, 16.33]] }, eval: { forgiving: [[3.96, 0], [2.10, 0]], fair: [[5.05, 14.60], [2.98, 12.53]], full: [[6.87, 21.43], [4.43, 18.99]] } } };
+      const JER = { Beamformed: { dev: [25.29, 22.26], eval: [29.85, 26.92] }, 'Mix-Headset': { dev: [23.90, 20.57], eval: [25.50, 24.57] } };
+      const groups = [];
+      for (const audio of ['Beamformed', 'Mix-Headset']) for (const set of ['dev', 'eval']) for (const setup of ['forgiving', 'fair', 'full']) {
+        const [a, v] = T6[audio][set][setup];
+        groups.push({ label: `${audio === 'Beamformed' ? 'Beamf.' : 'MixHS'} ${set} ${setup}`, bars: [
+          { name: 'AHC', tip: `<b>AHC — ${audio}, ${set}, ${setup}</b> (Table 6)<br>SER ${a[0]}, DER ${a[1] || a[0]}${setup === 'full' ? `, JER ${JER[audio][set][0]}` : ''}`, segs: [{ v: a[0], color: ahcC, label: 'SER' }, { v: a[1] ? a[1] - a[0] : 0, color: missC, op: .55, label: 'Miss' }] },
+          { name: 'VBx', bold: true, tip: `<b>VBx — ${audio}, ${set}, ${setup}</b> (Table 6)<br>SER ${v[0]}, DER ${v[1] || v[0]}${setup === 'full' ? `, JER ${JER[audio][set][1]}` : ''}`, segs: [{ v: v[0], color: vbxC, label: 'SER' }, { v: v[1] ? v[1] - v[0] : 0, color: missC, op: .55, label: 'Miss' }] }] });
+      }
+      barChart($('chSvg'), { ymax: 30, W: 1100, H: 380, legend: [{ name: 'VBx SER', color: vbxC }, { name: 'AHC SER', color: ahcC }, { name: 'missed speech (overlap)', color: missC, op: .55 }], groups });
+      $('chCap').innerHTML = '<span class="tag art">article</span> Table 6: the authors\' proposed AMI protocol (Full-corpus-ASR partition, word-only references), both audio types, dev and eval, three setups. Headline eval numbers: beamformed 3.90 / 14.23 / 20.84 and Mix-Headset 2.10 / 12.53 / 18.99 DER for forgiving / fair / full. Mix-Headset is consistently easier; again VBx halves SER while Miss (overlap) is identical to the AHC baseline.';
+    },
+    'DIHARD II': () => {
+      const mk = (set) => ({ label: `${set} set — full setup (no collar, overlap scored)`, bars: [
+        { name: 'Landini 2020 (adapted)', v: set === 'dev' ? 17.90 : 18.21, color: litC, tip: `Authors' DIHARD II challenge system: VBx + PLDA adaptation + overlap handling + resegmentation` },
+        { name: 'Landini 2020 (no adapt.)', v: set === 'dev' ? 18.34 : 19.14, color: litC, tip: 'Same system without using the dev set for training/adaptation (bracketed in Table 7)' },
+        { name: 'Lin 2020a', v: set === 'dev' ? 21.36 : 18.84, color: litC, tip: 'Lin et al. (2020a)' },
+        { name: 'Lin 2020b (adapted)', v: set === 'dev' ? 18.76 : 18.44, color: litC, tip: 'Lin et al. (2020b), adapted to DIHARD dev' },
+        ...(set === 'eval' ? [{ name: 'Lin 2020b (no adapt.)', v: 19.46, color: litC, tip: 'Lin et al. (2020b) without dev adaptation (bracketed)' }] : []),
+        { name: 'AHC baseline', tip: `AHC only (Table 7): SER ${set === 'dev' ? 10.89 : 13.89}, JER ${set === 'dev' ? 42.28 : 43.93}`, segs: [{ v: set === 'dev' ? 10.89 : 13.89, color: ahcC, label: 'SER' }, { v: set === 'dev' ? 21.68 - 10.89 : 23.59 - 13.89, color: missC, op: .55, label: 'Miss' }] },
+        { name: 'VBx', bold: true, tip: `VBx, no adaptation (Table 7): SER ${set === 'dev' ? 7.41 : 8.85}, JER ${set === 'dev' ? 42.53 : 43.91}. Fair setup: ${set === 'dev' ? 12.23 : 12.29} DER`, segs: [{ v: set === 'dev' ? 7.41 : 8.85, color: vbxC, label: 'SER' }, { v: set === 'dev' ? 18.19 - 7.41 : 18.55 - 8.85, color: missC, op: .55, label: 'Miss' }] }] });
+      barChart($('chSvg'), { ymax: 26, W: 1100, H: 380, legend: [{ name: 'VBx SER', color: vbxC }, { name: 'AHC SER', color: ahcC }, { name: 'missed speech (overlap)', color: missC, op: .55 }, { name: 'literature (DER only)', color: litC }], groups: [mk('dev'), mk('eval')] });
+      $('chCap').innerHTML = '<span class="tag art">article</span> Table 7. Un-adapted VBx (18.19 / 18.55) is behind the adapted systems but ahead of the same systems without dev-set adaptation (19.14, 19.46 on eval). AHC and VBx have nearly identical JER (42.28 vs 42.53 dev; 43.93 vs 43.91 eval) despite the DER gap — tuning for DER does not reward keeping low-speech speakers (§5.3).';
+    }
+  };
+  const tabs = $('chTabs'); let cur = Object.keys(charts)[0];
+  const render = () => { [...tabs.children].forEach(b => b.classList.toggle('cur', b.textContent === cur)); charts[cur](); };
+  for (const k in charts) { const b = document.createElement('button'); b.textContent = k; b.addEventListener('click', () => { cur = k; render(); }); tabs.appendChild(b); }
+  render();
+})();
+
+// ---------- DER demo ----------
+(function () {
+  const dur = 12;
+  const ref = [{ spk: 'A', start: 0, end: 5.5 }, { spk: 'B', start: 4.5, end: 8.5 }, { spk: 'C', start: 9, end: 12 }];
+  const ids = { collar: $('derCollar'), overlap: $('derOverlap'), sysvad: $('derSysVad'), swap: $('derSwap'), shift: $('derShift') };
+  const SP = { A: SPK[0], B: SPK[1], C: SPK[2], 1: SPK[0], 2: SPK[1], 3: SPK[2] };
+  const KIND = { ok: 'var(--ok)', miss: 'var(--miss)', fa: 'var(--fa)', conf: 'var(--conf)', unscored: 'var(--sil)', sil: 'var(--sil)' };
+  function hyp() {
+    let h;
+    if (ids.sysvad.checked) h = [{ spk: '1', start: 0, end: 5.0 }, { spk: '2', start: 5.0, end: 9.3 }, { spk: '3', start: 9.3, end: 11.6 }];
+    else h = [{ spk: '1', start: 0, end: 5.0 }, { spk: '2', start: 5.0, end: 8.5 }, { spk: '3', start: 9, end: 12 }];
+    if (ids.swap.checked) { const last = h[h.length - 1]; const e = last.end; last.end = e - 1.5; h.push({ spk: '1', start: e - 1.5, end: e }); }
+    if (ids.shift.checked) h = h.map(s => ({ spk: s.spk, start: s.start === 0 ? 0 : Math.min(dur, s.start + 0.2), end: Math.min(dur, s.end + 0.2) }));
+    return h;
+  }
+  function draw() {
+    const H = hyp(); const res = VBX.scoreDER(ref, H, { collar: ids.collar.checked ? 0.25 : 0, scoreOverlap: ids.overlap.checked, dur });
+    const W = 960, Hh = 190, L = 90, R = 20, x = t => L + (W - L - R) * t / dur;
+    const svg = newSvg($('derSvg'), W, Hh);
+    for (let t = 0; t <= dur; t += 1) { svgEl('line', { x1: x(t), y1: 20, x2: x(t), y2: 150, stroke: 'var(--line)' }, svg); txt(svg, x(t), 166, t + ' s', { 'text-anchor': 'middle', 'font-size': 10.5, fill: 'var(--muted)' }); }
+    const lane = (segs, y, label, mapped) => {
+      txt(svg, L - 8, y + 19, label, { 'text-anchor': 'end', 'font-size': 12, 'font-weight': 700 });
+      // stack overlapping segments
+      segs.forEach((s, i) => {
+        const ov = segs.slice(0, i).some(o => o.end > s.start && o.start < s.end);
+        const r = svgEl('rect', { x: x(s.start), y: y + (ov ? 14 : 0), width: x(s.end) - x(s.start), height: ov ? 14 : 28, rx: 3, fill: SP[s.spk], 'fill-opacity': .85 }, svg);
+        txt(svg, x(s.start) + 5, y + (ov ? 25 : 19), (mapped && res.map[s.spk] ? `${s.spk}→${res.map[s.spk]}` : s.spk), { 'font-size': 11, fill: '#fff', 'font-weight': 700 });
+        bindTip(r, `${mapped ? 'hypothesis speaker' : 'reference speaker'} ${s.spk}: ${s.start.toFixed(2)}–${s.end.toFixed(2)} s${mapped && res.map[s.spk] ? ` (mapped to ${res.map[s.spk]})` : ''}`);
+      });
+    };
+    lane(ref, 26, 'reference'); lane(H, 66, 'hypothesis', true);
+    // per-frame error strip
+    txt(svg, L - 8, 128, 'scoring', { 'text-anchor': 'end', 'font-size': 12, 'font-weight': 700 });
+    let runStart = 0, runKind = res.perFrame[0].kind;
+    const flush = (end) => { const r = svgEl('rect', { x: x(runStart), y: 110, width: x(end) - x(runStart), height: 26, fill: KIND[runKind] }, svg); bindTip(r, `${runStart.toFixed(2)}–${end.toFixed(2)} s: ${{ ok: 'correct', miss: 'missed speech', fa: 'false alarm', conf: 'speaker confusion', unscored: 'not scored (collar / excluded overlap)', sil: 'silence (no reference speech)' }[runKind]}`); };
+    res.perFrame.forEach((f, i) => { if (f.kind !== runKind) { flush(f.t - 0.005); runStart = f.t - 0.005; runKind = f.kind; } });
+    flush(dur);
+    const tot = res.total || 1;
+    const bar = $('derBar'); bar.innerHTML = '';
+    [['ok', (res.total - res.miss - res.conf) / tot], ['miss', res.miss / tot], ['conf', res.conf / tot], ['fa', res.fa / tot]].forEach(([k, v]) => { const d = document.createElement('div'); d.style.width = Math.max(0, v * 100) + '%'; d.style.background = KIND[k]; d.title = k; bar.appendChild(d); });
+    $('derStats').innerHTML = `<div>DER<b>${(100 * res.der).toFixed(2)}%</b></div><div>missed speech<b>${res.miss.toFixed(2)} s</b></div><div>false alarm<b>${res.fa.toFixed(2)} s</b></div><div>speaker confusion<b>${res.conf.toFixed(2)} s</b></div><div>scored reference speech<b>${res.total.toFixed(2)} s</b></div><div>setup<b>${ids.collar.checked ? (ids.overlap.checked ? 'fair' : 'forgiving') : (ids.overlap.checked ? 'full' : 'no collar, no overlap')}</b></div>`;
+  }
+  Object.values(ids).forEach(el => el.addEventListener('change', draw)); draw();
+})();
+</script>
+<script>
+/* ===== shared renderers for the toy model ===== */
+function drawGamma(container, { gamma, pi, frames, dur, zTrue, W = 980, cellH = 22, label = true, dropped = null }) {
+  const S = gamma[0].length, L = label ? 70 : 10, R = 10, top = 8;
+  const H = top + S * (cellH + 3) + 24;
+  const svg = newSvg(container, W, H);
+  const x = t => L + (W - L - R) * t / dur;
+  for (let s = 0; s < S; s++) {
+    const y = top + s * (cellH + 3);
+    const dead = dropped ? dropped[s] : (pi && pi[s] < 1e-3);
+    if (label) txt(svg, L - 8, y + cellH / 2 + 4, `state ${s + 1}${dead ? ' ✕' : ''}`, { 'text-anchor': 'end', 'font-size': 11, fill: dead ? 'var(--spkX)' : SPK[s], 'font-weight': 700 });
+    svgEl('rect', { x: L, y, width: W - L - R, height: cellH, fill: 'var(--surface-2)', rx: 2 }, svg);
+    frames.forEach((f, t) => {
+      const g = gamma[t][s]; if (g < 0.02) return;
+      svgEl('rect', { x: x(f.start), y, width: Math.max(1, x(f.start + f.hop) - x(f.start)), height: cellH, fill: dead ? 'var(--spkX)' : SPK[s], 'fill-opacity': Math.min(1, g) }, svg);
+    });
+  }
+  // true speaker change markers
+  if (zTrue) for (let t = 1; t < frames.length; t++) if (zTrue[t] !== zTrue[t - 1]) svgEl('line', { x1: x(frames[t].start), y1: top - 2, x2: x(frames[t].start), y2: top + S * (cellH + 3), stroke: 'var(--ink)', 'stroke-dasharray': '3 3', 'stroke-opacity': .6 }, svg);
+  for (let t = 0; t <= dur; t += dur > 30 ? 5 : 2) txt(svg, x(t), H - 6, t + ' s', { 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' });
+  return svg;
+}
+function drawScatter(container, { X, labels, alpha, linv, pi, lam, W = 440, H = 400, colorOf = (l) => SPK[l], showTrue = null, means = null }) {
+  const svg = newSvg(container, W, H);
+  const cx = W / 2, cy = H / 2; const sc = Math.min(W, H) / 16;
+  const px = v => cx + v * sc, py = v => cy - v * sc;
+  svgEl('line', { x1: 0, y1: cy, x2: W, y2: cy, stroke: 'var(--line)' }, svg); svgEl('line', { x1: cx, y1: 0, x2: cx, y2: H, stroke: 'var(--line)' }, svg);
+  if (lam) { const e = svgEl('ellipse', { cx, cy, rx: 2 * Math.sqrt(lam[0]) * sc, ry: 2 * Math.sqrt(lam[1]) * sc, fill: 'none', stroke: 'var(--line-strong)', 'stroke-dasharray': '5 4' }, svg); bindTip(e, 'Prior on speaker means, N(0, Λ), 2σ'); }
+  X.forEach((p, t) => {
+    const c = svgEl('circle', { cx: px(p[0]), cy: py(p[1]), r: 4, fill: labels ? colorOf(labels[t], t) : 'var(--muted)', 'fill-opacity': .8, stroke: showTrue ? SPK[showTrue[t]] : 'none', 'stroke-width': 1.5 }, svg);
+    bindTip(c, `x-vector ${t + 1}${showTrue ? ` · true speaker ${SPKNAME[showTrue[t]]}` : ''}${labels ? ` · assigned ${typeof labels[t] === 'number' ? 'state ' + (labels[t] + 1) : labels[t]}` : ''}`);
+  });
+  if (means) means.forEach((m, k) => { svgEl('path', { d: `M${px(m[0]) - 7},${py(m[1]) - 7} l14,14 m0,-14 l-14,14`, stroke: SPK[k], 'stroke-width': 2.5 }, svg); });
+  if (alpha) alpha.forEach((a, s) => {
+    const dead = pi && pi[s] < 1e-3; const m = [Math.sqrt(lam[0]) * a[0], Math.sqrt(lam[1]) * a[1]]; // V alpha = speaker mean
+    const g = svgEl('g', {}, svg);
+    svgEl('ellipse', { cx: px(m[0]), cy: py(m[1]), rx: Math.max(2, 2 * Math.sqrt(lam[0] * linv[s][0]) * sc), ry: Math.max(2, 2 * Math.sqrt(lam[1] * linv[s][1]) * sc), fill: dead ? 'var(--spkX)' : SPK[s], 'fill-opacity': .15, stroke: dead ? 'var(--spkX)' : SPK[s], 'stroke-width': 1.5 }, g);
+    svgEl('circle', { cx: px(m[0]), cy: py(m[1]), r: dead ? 5 : 8, fill: dead ? 'var(--spkX)' : SPK[s], stroke: 'var(--surface)', 'stroke-width': 2 }, g);
+    bindTip(g, `state ${s + 1}: posterior mean Vα = (${m[0].toFixed(2)}, ${m[1].toFixed(2)}), posterior std of y = (${Math.sqrt(linv[s][0]).toFixed(2)}, ${Math.sqrt(linv[s][1]).toFixed(2)}), π = ${pi ? pi[s].toFixed(3) : '–'}${dead ? ' (dropped)' : ''}`);
+  });
+  return svg;
+}
+function drawPi(container, pi, dropped) {
+  container.innerHTML = '';
+  pi.forEach((p, s) => { const d = document.createElement('div'); d.style.height = Math.max(2, p * 100) + '%'; d.style.background = (dropped ? dropped[s] : p < 1e-3) ? 'var(--spkX)' : SPK[s]; const sp = document.createElement('span'); sp.textContent = p < 0.0005 ? '0' : p.toFixed(2); d.appendChild(sp); d.title = `π_${s + 1} = ${p.toFixed(4)}`; container.appendChild(d); });
+}
+function drawElbo(container, elbo, W = 440, H = 110) {
+  const svg = newSvg(container, W, H); if (!elbo.length) { txt(svg, 10, 30, 'no iterations yet', { fill: 'var(--muted)' }); return; }
+  const L = 54, R = 10, top = 10, bot = 22; const mn = Math.min(...elbo), mx = Math.max(...elbo), rng = (mx - mn) || 1;
+  const x = i => L + (W - L - R) * (elbo.length === 1 ? 0.5 : i / (elbo.length - 1)), y = v => top + (H - top - bot) * (1 - (v - mn) / rng);
+  svgEl('polyline', { points: elbo.map((v, i) => `${x(i)},${y(v)}`).join(' '), fill: 'none', stroke: 'var(--vbx)', 'stroke-width': 2 }, svg);
+  elbo.forEach((v, i) => { const c = svgEl('circle', { cx: x(i), cy: y(v), r: 3.5, fill: 'var(--vbx)' }, svg); bindTip(c, `iteration ${i + 1}: ELBO = ${v.toFixed(3)}`); });
+  txt(svg, L - 6, y(mx) + 4, mx.toFixed(1), { 'text-anchor': 'end', 'font-size': 10, fill: 'var(--muted)' }); txt(svg, L - 6, y(mn) + 4, mn.toFixed(1), { 'text-anchor': 'end', 'font-size': 10, fill: 'var(--muted)' });
+  txt(svg, W / 2, H - 6, `iteration (${elbo.length})`, { 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' });
+}
+function bestMapping(hyp, zTrue, S, K) {
+  const cnt = Array.from({ length: S }, () => new Array(K).fill(0));
+  hyp.forEach((h, t) => cnt[h][zTrue[t]]++);
+  let best = -1, bestMap = null;
+  const rec = (s, used, map, score) => {
+    if (s === S) { if (score > best) { best = score; bestMap = map.slice(); } return; }
+    rec(s + 1, used, map.concat(-1), score);
+    for (let k = 0; k < K; k++) if (!used.has(k)) { used.add(k); rec(s + 1, used, map.concat(k), score + cnt[s][k]); used.delete(k); }
+  };
+  rec(0, new Set(), [], 0);
+  return { acc: best / hyp.length, map: bestMap };
+}
+function drawRefLanes(svg, segs, x, y0, laneH, opts = {}) {
+  // segs: [{spk, start, end}] ; overlap drawn hatched on the lower half
+  segs.forEach((s, i) => {
+    const r = svgEl('rect', { x: x(s.start), y: y0, width: x(s.end) - x(s.start), height: laneH, rx: 3, fill: SPK[s.spk], 'fill-opacity': .85 }, svg);
+    bindTip(r, `speaker ${SPKNAME[s.spk]}: ${s.start}–${s.end} s`);
+  });
+  if (opts.overlaps) opts.overlaps.forEach(o => { svgEl('rect', { x: x(o.start), y: y0, width: x(o.end) - x(o.start), height: laneH, fill: 'url(#hatch)' }, svg); });
+}
+function hatchDefs(svg) {
+  const d = svgEl('defs', {}, svg);
+  const p = svgEl('pattern', { id: 'hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' }, d);
+  svgEl('rect', { width: 6, height: 6, fill: 'var(--ink)', 'fill-opacity': .22 }, p);
+  svgEl('line', { x1: 0, y1: 0, x2: 0, y2: 6, stroke: 'var(--surface)', 'stroke-width': 2.5 }, p);
+}
+
+/* ===== walkthrough scenario ===== */
+const WALK = (() => {
+  const dur = 24;
+  const ref = [{ spk: 0, start: 0, end: 6 }, { spk: 1, start: 5, end: 10.5 }, { spk: 2, start: 11.5, end: 15.5 }, { spk: 0, start: 15.5, end: 19 }, { spk: 2, start: 18, end: 21 }, { spk: 1, start: 21, end: 24 }];
+  const overlaps = [{ start: 5, end: 6 }, { start: 18, end: 19 }];
+  const vad = [{ start: 0, end: 10.5 }, { start: 11.5, end: 24 }];
+  const frames = [];
+  for (const r of vad) for (let s = r.start; s + 0.75 <= r.end + 1e-9; s += 0.25) {
+    const e = Math.min(s + 1.5, r.end); const cov = [0, 0, 0];
+    ref.forEach(g => { cov[g.spk] += Math.max(0, Math.min(e, g.end) - Math.max(s, g.start)); });
+    const order = [0, 1, 2].sort((a, b) => cov[b] - cov[a]);
+    frames.push({ start: +s.toFixed(2), end: +e.toFixed(2), hop: 0.25, spk: order[0], with: cov[order[1]] >= 0.4 * (e - s) ? order[1] : -1 });
+  }
+  const conv = VBX.genFromFrames(frames, { K: 3, spread: 1, lambda: [4, 4], seed: 11 });
+  const S0 = 5, labels = VBX.ahc(conv.X, S0);
+  const st = VBX.init(conv.X, conv.lambda, labels, S0, { FA: 0.3, FB: 1, pLoop: 0.9 });
+  VBX.run(st, 40, 1e-4);
+  const hard = VBX.hardAlign(st.gamma);
+  // hypothesis segments in seconds (state label), using window starts and hop
+  const hyp = []; frames.forEach((f, t) => { const last = hyp[hyp.length - 1]; if (last && last.spk === hard[t] && Math.abs(last.end - f.start) < 1e-6) last.end = f.start + f.hop; else hyp.push({ spk: hard[t], start: f.start, end: f.start + f.hop }); });
+  // clip each hypothesis segment to the VAD regions
+  const hypClipped = hyp.map(h => ({ ...h, end: Math.min(h.end, vad.find(v => h.start >= v.start && h.start < v.end).end) }));
+  return { dur, ref, overlaps, vad, frames, conv, labels, st, hard, hyp: hypClipped, S0 };
+})();
+
+/* ===== hero figure ===== */
+(function () {
+  const W = 1100, { dur, frames, ref, overlaps, st, hard, hyp } = WALK; const L = 70, R = 10; const x = t => L + (W - L - R) * t / dur;
+  const S = st.S, cellH = 14; const H = 300;
+  const svg = newSvg($('heroFig'), W, H); hatchDefs(svg);
+  txt(svg, L - 8, 32, 'speakers', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+  drawRefLanes(svg, ref, x, 16, 24, { overlaps });
+  txt(svg, L - 8, 72, 'windows', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+  frames.forEach((f, t) => { const r = svgEl('rect', { x: x(f.start), y: 52 + (t % 6) * 5, width: x(f.end) - x(f.start), height: 3.5, fill: 'var(--front)', 'fill-opacity': .6 }, svg); bindTip(r, `window ${t + 1}: ${f.start}–${f.end} s → one 256-d x-vector`); });
+  txt(svg, L - 8, 120, 'γ (states)', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+  for (let s = 0; s < S; s++) { const y = 96 + s * (cellH + 2); const dead = st.pi[s] < 1e-3; svgEl('rect', { x: L, y, width: W - L - R, height: cellH, fill: 'var(--surface-2)' }, svg); frames.forEach((f, t) => { const g = st.gamma[t][s]; if (g > .02) svgEl('rect', { x: x(f.start), y, width: Math.max(1, x(f.start + f.hop) - x(f.start)), height: cellH, fill: dead ? 'var(--spkX)' : SPK[s], 'fill-opacity': g }, svg); }); }
+  txt(svg, L - 8, 212, 'output', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+  hyp.forEach(h => { const r = svgEl('rect', { x: x(h.start), y: 196, width: x(h.end) - x(h.start), height: 24, rx: 3, fill: SPK[h.spk], 'fill-opacity': .85 }, svg); bindTip(r, `state ${h.spk + 1}: ${h.start}–${h.end.toFixed(2)} s`); });
+  for (let t = 0; t <= dur; t += 2) txt(svg, x(t), 244, t + ' s', { 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' });
+  txt(svg, L, 272, 'Hatched = overlapped speech (two speakers), which the output can only give to one of them. Grey γ rows are speakers the inference dropped.', { 'font-size': 11.5, fill: 'var(--muted)' });
+})();
+
+/* ===== walkthrough ===== */
+(function () {
+  const { dur, frames, ref, overlaps, vad, conv, labels, st, hard, hyp, S0 } = WALK;
+  const W = 1000, L = 70, R = 10; const x = t => L + (W - L - R) * t / dur;
+  const steps = [
+    { n: '1 Audio + oracle VAD', t: 'The input is one 24 s recording with three speakers (A, B, C). With oracle VAD (§3.2) the system is handed the speech regions — here two regions separated by a 1 s silence. Segments shorter than 0.1 s would be discarded. Overlapped speech (hatched) is inside the speech regions like everything else; nothing marks it as special.' },
+    { n: '2 Sliding windows', t: `Each speech region is cut into 1.5 s sub-segments every 0.25 s (shorter at the end of a region). That gives ${frames.length} windows for this clip, each of which will become one x-vector. Note how heavily consecutive windows overlap — the reason the paper introduces the acoustic scaling factor F<sub>A</sub>.` },
+    { n: '3 x-vectors', t: 'Every window goes through the frozen ResNet101 extractor (256-d), is centred, whitened and length-normalised, then projected by the PLDA-derived transform to D dimensions (here D = 2 so we can draw it). Windows that straddle a speaker change or an overlap land between the clusters. Outlined colour = true speaker, shown only for orientation.' },
+    { n: '4 AHC initialisation', t: `Agglomerative clustering on cosine similarities, with a threshold tuned to under-cluster: it returns ${S0} clusters for 3 speakers. These hard labels initialise γ<sub>ts</sub> (one-hot). From here on, VBx can merge states but never split them (footnote 7).` },
+    { n: '5 VB iteration 1', t: 'One pass of the algorithm (§2.5.4): speaker posteriors q(y<sub>s</sub>) from the one-hot γ (Eqs 15–18), forward–backward with P<sub>loop</sub> = 0.9 to get a smooth soft alignment (Eqs 19–23), and the first re-estimate of π<sub>s</sub> (Eq. 24). Already the redundant states have small priors.' },
+    { n: '6 Converged', t: `After ${st.iter} iterations the ELBO stops increasing. The π<sub>s</sub> of the redundant states have gone to zero — automatic relevance determination has decided there are ${st.pi.filter(p => p > 1e-3).length} speakers. Hover the π bars and the γ rows to inspect values.` },
+    { n: '7 Output + scoring', t: 'The hard alignment z<sub>t</sub> = argmax<sub>s</sub> γ<sub>ts</sub> is turned into segments at the 0.25 s grid and written as RTTM. Scoring against the reference under the full setup (no collar, overlap scored): the only errors are the second speakers in the two overlap regions, which the model cannot output, plus boundary quantisation.' },
+  ];
+  let cur = 0;
+  const stepsEl = $('walkSteps'); steps.forEach((s, i) => { const b = document.createElement('button'); b.textContent = s.n; b.addEventListener('click', () => { cur = i; render(); }); stepsEl.appendChild(b); });
+  const laneTop = (svg) => { hatchDefs(svg); txt(svg, L - 8, 32, 'reference', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 }); drawRefLanes(svg, ref, x, 16, 26, { overlaps }); for (let t = 0; t <= dur; t += 2) txt(svg, x(t), 60, t + ' s', { 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' }); };
+  function render() {
+    [...stepsEl.children].forEach((b, i) => b.classList.toggle('cur', i === cur));
+    $('walkText').innerHTML = steps[cur].t; $('walkExtra').innerHTML = ''; $('walkStat').textContent = '';
+    $('walkPrev').disabled = cur === 0; $('walkNext').disabled = cur === steps.length - 1;
+    const box = $('walkSvg');
+    if (cur === 0) {
+      const svg = newSvg(box, W, 130); laneTop(svg);
+      txt(svg, L - 8, 92, 'oracle VAD', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+      vad.forEach(v => { const r = svgEl('rect', { x: x(v.start), y: 76, width: x(v.end) - x(v.start), height: 22, rx: 3, fill: 'var(--front)', 'fill-opacity': .5 }, svg); bindTip(r, `speech region ${v.start}–${v.end} s`); });
+      txt(svg, x(11), 92, 'silence', { 'text-anchor': 'middle', 'font-size': 10, fill: 'var(--muted)' });
+    } else if (cur === 1) {
+      const svg = newSvg(box, W, 190); laneTop(svg);
+      txt(svg, L - 8, 110, '1.5 s windows', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+      frames.forEach((f, t) => { const r = svgEl('rect', { x: x(f.start), y: 72 + (t % 8) * 11, width: x(f.end) - x(f.start), height: 8, rx: 2, fill: f.with >= 0 ? 'var(--miss)' : 'var(--front)', 'fill-opacity': f.with >= 0 ? .7 : .55 }, svg); bindTip(r, `window ${t + 1}: ${f.start}–${f.end} s (${(f.end - f.start).toFixed(2)} s)${f.with >= 0 ? ' — contains overlap of ' + SPKNAME[f.spk] + ' and ' + SPKNAME[f.with] : ''}`); });
+      txt(svg, L, 180, 'red windows contain a substantial share of overlapped speech; their x-vectors will be a blend of two voices', { 'font-size': 11, fill: 'var(--muted)' });
+    } else if (cur === 2 || cur === 3) {
+      box.innerHTML = '';
+      const wrap = document.createElement('div'); wrap.className = 'demo-grid'; box.appendChild(wrap);
+      const a = document.createElement('div'); a.className = 'panel'; a.innerHTML = `<h5>${cur === 2 ? 'x-vectors in the PLDA-transformed space (2-D)' : 'AHC result: ' + S0 + ' clusters'}</h5>`; const sa = document.createElement('div'); a.appendChild(sa); wrap.appendChild(a);
+      drawScatter(sa, { X: conv.X, labels: cur === 3 ? labels : null, showTrue: conv.zTrue, lam: conv.lambda, W: 460, H: 380 });
+      const b = document.createElement('div'); b.className = 'panel'; b.innerHTML = `<h5>${cur === 2 ? 'the same x-vectors as a sequence (coloured by true speaker, for orientation)' : 'initial hard labels γ (one-hot) from AHC'}</h5>`; const sb = document.createElement('div'); b.appendChild(sb); wrap.appendChild(b);
+      if (cur === 2) { const svg = newSvg(sb, 520, 70); frames.forEach((f, t) => { const r = svgEl('rect', { x: 10 + 500 * f.start / dur, y: 14, width: Math.max(1, 500 * f.hop / dur), height: 28, fill: SPK[conv.zTrue[t]], 'fill-opacity': f.with >= 0 ? .4 : .85 }, svg); bindTip(r, `x-vector ${t + 1} · ${f.start}–${f.end} s`); }); txt(svg, 10, 62, 'faded = window containing overlap', { 'font-size': 10.5, fill: 'var(--muted)' }); }
+      else drawGamma(sb, { gamma: st.history[0].gamma, pi: null, frames, dur, zTrue: conv.zTrue, W: 520, cellH: 18 });
+    } else if (cur === 4 || cur === 5) {
+      const snap = cur === 4 ? st.history[1] : st.history[st.history.length - 1];
+      box.innerHTML = ''; const wrap = document.createElement('div'); wrap.className = 'demo-grid'; box.appendChild(wrap);
+      const a = document.createElement('div'); a.className = 'panel'; a.innerHTML = `<h5>speaker posteriors q(y<sub>s</sub>) — mean and 2σ (Eqs 15–17)</h5>`; const sa = document.createElement('div'); a.appendChild(sa); wrap.appendChild(a);
+      const hardNow = VBX.hardAlign(snap.gamma);
+      drawScatter(sa, { X: conv.X, labels: hardNow, alpha: snap.alpha, linv: snap.linv, pi: snap.pi, lam: conv.lambda, W: 460, H: 380, colorOf: (l) => snap.pi[l] < 1e-3 ? 'var(--spkX)' : SPK[l] });
+      const b = document.createElement('div'); b.style.display = 'flex'; b.style.flexDirection = 'column'; b.style.gap = '10px'; wrap.appendChild(b);
+      const b1 = document.createElement('div'); b1.className = 'panel'; b1.innerHTML = `<h5>responsibilities γ<sub>ts</sub> after iteration ${snap.iter} (Eq. 19)</h5>`; const sb1 = document.createElement('div'); b1.appendChild(sb1); b.appendChild(b1);
+      drawGamma(sb1, { gamma: snap.gamma, pi: snap.pi, frames, dur, zTrue: conv.zTrue, W: 520, cellH: 18 });
+      const b2 = document.createElement('div'); b2.className = 'panel'; b2.innerHTML = `<h5>speaker priors π<sub>s</sub> (Eq. 24)</h5>`; const pb = document.createElement('div'); pb.className = 'pibars'; b2.appendChild(pb); b.appendChild(b2); drawPi(pb, snap.pi);
+      const b3 = document.createElement('div'); b3.className = 'panel'; b3.innerHTML = `<h5>ELBO (Eq. 25)</h5>`; const sb3 = document.createElement('div'); b3.appendChild(sb3); b.appendChild(b3); drawElbo(sb3, snap.elbo, 520, 100);
+      $('walkStat').textContent = `ELBO = ${snap.elbo[snap.elbo.length - 1].toFixed(2)} · active states: ${snap.pi.filter(p => p > 1e-3).length} of ${S0}`;
+    } else {
+      const svg = newSvg(box, W, 150); laneTop(svg);
+      txt(svg, L - 8, 92, 'VBx output', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+      hyp.forEach(h => { const r = svgEl('rect', { x: x(h.start), y: 76, width: x(h.end) - x(h.start), height: 26, rx: 3, fill: SPK[h.spk], 'fill-opacity': .85 }, svg); bindTip(r, `state ${h.spk + 1}: ${h.start}–${h.end.toFixed(2)} s`); });
+      // scoring strip
+      const refS = ref.map(s => ({ spk: SPKNAME[s.spk], start: s.start, end: s.end })), hypS = hyp.map(h => ({ spk: 'st' + (h.spk + 1), start: h.start, end: h.end }));
+      const res = VBX.scoreDER(refS, hypS, { collar: 0, scoreOverlap: true, dur });
+      const KIND = { ok: 'var(--ok)', miss: 'var(--miss)', fa: 'var(--fa)', conf: 'var(--conf)', unscored: 'var(--sil)', sil: 'var(--sil)' };
+      txt(svg, L - 8, 128, 'scoring', { 'text-anchor': 'end', 'font-size': 11, 'font-weight': 700 });
+      let rs = 0, rk = res.perFrame[0].kind; const flush = (e) => { const r = svgEl('rect', { x: x(rs), y: 114, width: x(e) - x(rs), height: 20, fill: KIND[rk] }, svg); bindTip(r, `${rs.toFixed(2)}–${e.toFixed(2)} s: ${rk}`); };
+      res.perFrame.forEach(f => { if (f.kind !== rk) { flush(f.t - .005); rs = f.t - .005; rk = f.kind; } }); flush(dur);
+      const rttm = hyp.map(h => `SPEAKER toy 1 ${h.start.toFixed(2).padStart(6)} ${(h.end - h.start).toFixed(2).padStart(5)} <NA> <NA> state${h.spk + 1} <NA> <NA>`).join('\n');
+      $('walkExtra').innerHTML = `<div class="grid2" style="margin-top:12px"><div><h5 style="margin:0 0 6px;font-size:.85rem;color:var(--muted)">RTTM (one line per segment: file, channel, onset, duration, speaker)</h5><div class="rttm">${rttm}</div></div><div><h5 style="margin:0 0 6px;font-size:.85rem;color:var(--muted)">DER, full setup (Eq. 26)</h5><div class="der-stats"><div>DER<b>${(100 * res.der).toFixed(2)}%</b></div><div>missed<b>${res.miss.toFixed(2)} s</b></div><div>false alarm<b>${res.fa.toFixed(2)} s</b></div><div>confusion<b>${res.conf.toFixed(2)} s</b></div><div>total speech<b>${res.total.toFixed(2)} s</b></div></div><p class="caption">Mapping: ${Object.entries(res.map).map(([h, r]) => `${h}→${r}`).join(', ')}. Of the ${res.miss.toFixed(2)} s missed, ${(overlaps.reduce((a, o) => a + o.end - o.start, 0)).toFixed(2)} s is the overlapped speech itself.</p></div></div>`;
+    }
+  }
+  $('walkPrev').addEventListener('click', () => { cur = Math.max(0, cur - 1); render(); });
+  $('walkNext').addEventListener('click', () => { cur = Math.min(steps.length - 1, cur + 1); render(); });
+  render();
+})();
+
+/* ===== live demo ===== */
+(function () {
+  const ids = ['dK', 'dS', 'dFA', 'dFB', 'dPL', 'dSP', 'dOV'];
+  const el = Object.fromEntries(ids.map(i => [i, $(i)]));
+  let seed = 3, conv = null, labels = null, st = null;
+  const P = () => ({ K: +el.dK.value, S: +el.dS.value, FA: +el.dFA.value, FB: +el.dFB.value, pLoop: +el.dPL.value, spread: +el.dSP.value, ov: +el.dOV.value });
+  const vals = () => { const p = P(); $('dKv').textContent = p.K; $('dSv').textContent = p.S; $('dFAv').textContent = p.FA.toFixed(2); $('dFBv').textContent = p.FB.toFixed(1); $('dPLv').textContent = p.pLoop.toFixed(2); $('dSPv').textContent = p.spread.toFixed(1); $('dOVv').textContent = p.ov; };
+  function genData() {
+    const p = P(); conv = VBX.genConversation({ K: p.K, T: 80, pLoopTrue: 0.9, spread: p.spread, seed, lambda: [4, 4] });
+    conv.mix = new Array(80).fill(-1);
+    for (let t = 30; t < 30 + p.ov; t++) { const z = conv.zTrue[t], w = (z + 1) % p.K; const m = conv.means; conv.X[t] = [conv.X[t][0] - m[z][0] + (m[z][0] + m[w][0]) / 2, conv.X[t][1] - m[z][1] + (m[z][1] + m[w][1]) / 2]; conv.mix[t] = w; }
+    conv.frames = conv.X.map((_, t) => ({ start: t * 0.25, hop: 0.25 }));
+  }
+  function initModel() { const p = P(); labels = VBX.ahc(conv.X, p.S); st = VBX.init(conv.X, conv.lambda, labels, p.S, { FA: p.FA, FB: p.FB, pLoop: p.pLoop }); st.history = [VBX.snapshot(st)]; }
+  function draw() {
+    const p = P(); const snap = st.history[st.history.length - 1]; const hard = VBX.hardAlign(snap.gamma);
+    const hasPost = st.iter > 0;
+    drawScatter($('dScatter'), { X: conv.X, labels: hard, alpha: hasPost ? snap.alpha : null, linv: snap.linv, pi: hasPost ? snap.pi : null, lam: conv.lambda, W: 480, H: 440, means: conv.means, colorOf: (l) => (hasPost && snap.pi[l] < 1e-3) ? 'var(--spkX)' : SPK[l] });
+    drawGamma($('dGamma'), { gamma: snap.gamma, pi: hasPost ? snap.pi : null, frames: conv.frames, dur: 20, zTrue: conv.zTrue, W: 560, cellH: 16 });
+    drawPi($('dPi'), snap.pi, hasPost ? null : snap.pi.map(() => false));
+    drawElbo($('dElbo'), snap.elbo, 560, 100);
+    const { acc } = bestMapping(hard, conv.zTrue, p.S, p.K);
+    const active = hasPost ? snap.pi.filter(q => q > 1e-3).length : p.S;
+    $('dStat').textContent = `iteration ${st.iter} · active states ${active} (true speakers ${p.K}) · frame accuracy ${(100 * acc).toFixed(1)}%${hasPost ? ' · ELBO ' + snap.elbo[snap.elbo.length - 1].toFixed(2) : ' (AHC init)'}`;
+  }
+  const reinit = () => { vals(); initModel(); draw(); };
+  const regen = () => { vals(); genData(); initModel(); draw(); };
+  ['dK', 'dSP', 'dOV'].forEach(i => el[i].addEventListener('input', regen));
+  ['dS', 'dFA', 'dFB', 'dPL'].forEach(i => el[i].addEventListener('input', reinit));
+  $('dReset').addEventListener('click', reinit);
+  $('dStep').addEventListener('click', () => { VBX.iterate(st); st.history.push(VBX.snapshot(st)); draw(); });
+  $('dRun').addEventListener('click', () => {
+    let n = 0; const tick = () => { const prev = st.elbo[st.elbo.length - 1]; VBX.iterate(st); st.history.push(VBX.snapshot(st)); draw(); n++; const cur = st.elbo[st.elbo.length - 1]; if (n < 40 && !(prev !== undefined && Math.abs(cur - prev) < 1e-4)) setTimeout(tick, 220); };
+    tick();
+  });
+  $('dSeed').addEventListener('click', () => { seed = Math.floor(Math.random() * 1e6); regen(); });
+  regen();
+})();
+</script>
+</body></html>
