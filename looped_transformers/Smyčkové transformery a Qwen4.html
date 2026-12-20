@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smyčkové transformery a Qwen4</title>
+<meta name="claude:search" content="Interaktivní výklad v češtině o smyčkových (looped) transformerech, hybridní pozornosti, modelu Qwen4 na DGX Spark a odstupu otevřených modelů od proprietárních. Čtenář přepíná počet průchodů vrstvami, sleduje animovaný token, porovnává rozložení vrstev, paměť, benchmarky a harnessy a na konci si projde kvíz. Bílá stránka ve stylu švýcarského jízdního řádu s černou a signální červenou. Explorable explainer podle prosincového přehledu výzkumu LLM.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--red:light-dark(#e4002b,#ff3b5c);--grey:light-dark(#6a6a6a,#a3a3a3);--soft:light-dark(#f3f3f3,#1a1a1a);--mute:light-dark(#d9d9d9,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0 0 .45em;letter-spacing:-.01em}
+h1{font-size:clamp(38px,5.4vw,52px)}h2{font-size:clamp(32px,3.8vw,44px)}h3{font-size:23px;margin-top:1.8em}
+p{margin:0 0 1em;max-width:66ch}a{color:inherit;text-decoration-color:var(--red);text-underline-offset:3px}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.sec{border-top:6px solid var(--ink)}.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 48px;max-width:1240px;margin:0 auto}@media(min-width:900px){.grid{grid-template-columns:250px minmax(0,1fr)}}
+.num b{display:block;font-size:clamp(50px,5.6vw,76px);font-stretch:100%;font-weight:800;line-height:.95;letter-spacing:-.03em}.num span{display:block;color:var(--grey);font-size:15px;margin-top:8px;max-width:22ch}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.seg button,.btn{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:transparent;color:inherit;font:600 16px Archivo,system-ui,sans-serif;cursor:pointer;border-radius:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}input[type=range]{width:100%;accent-color:var(--red);height:44px;margin:0}
+.box{background:var(--soft);padding:clamp(16px,2.5vw,28px);margin:8px 0 22px}.lab{font-size:15px;color:var(--grey);margin:0 0 6px;font-weight:600}.note{font-size:14px;color:var(--grey);margin:12px 0 0}.take{font-weight:700;font-size:18px}
+.rows{display:grid;gap:10px}.r{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 6.5em;gap:4px 12px;align-items:center;font-size:15px}.r b{text-align:end;font-variant-numeric:tabular-nums}.t{height:22px;background:var(--mute);display:flex;gap:2px}.t i{display:block;height:100%;background:var(--ink)}.t i.x{background:var(--red)}.t i.g{background:var(--grey)}.r.dim{opacity:.4}
+@media(max-width:600px){.r{grid-template-columns:minmax(0,1fr) auto}.r .t{grid-column:1/-1;order:3}}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:8px solid var(--ink);background:var(--bg);border-bottom:1px solid var(--mute)}
+.nw{max-width:calc(1240px + 10vw);margin:0 auto;display:flex;gap:18px;align-items:center;padding:0 max(5vw,16px)}
+.brand{font-weight:800;font-stretch:112%;text-decoration:none;flex:none;padding:12px 0}
+.links{display:flex;gap:2px}.links a{padding:12px 9px;text-decoration:none;font-size:15px;font-weight:600;color:var(--grey);white-space:nowrap}.links a:hover{color:var(--ink)}
+@media(min-width:900px){.top{position:sticky;top:0;z-index:5}}
+</style>
+<nav class="top" aria-label="Sekce">
+  <div class="nw">
+    <a class="brand" href="#top">Smyčky a Qwen4</a>
+    <div class="scroll links">
+      <a href="#hloubka">Vrstvy vs. průchody</a><a href="#osy">Dvě osy výpočtu</a><a href="#pozornost">Hybridní pozornost</a><a href="#qwen4">Qwen4</a><a href="#pretrain">Pre-training</a><a href="#odstup">Odstup</a><a href="#harness">Harness</a><a href="#kviz">Kvíz</a><a href="#zdroj">Zdroj</a>
+    </div>
+  </div>
+</nav>
+
+<style>
+.hg{max-width:1240px;margin:0 auto;display:grid;gap:18px 56px;grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "f" "c"}
+@media(min-width:900px){.hg{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"t f" "c f";grid-template-rows:auto 1fr}}
+.ht{grid-area:t}.hc{grid-area:c}.hf{grid-area:f;margin:0}
+.kick{font-weight:600;color:var(--grey);font-size:15px;margin-bottom:14px}.lede{font-size:19px}
+.ro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:4px 0 18px}.ro div{background:var(--soft);padding:12px 14px}
+.ro b{display:block;font-size:clamp(28px,3.4vw,40px);font-stretch:118%;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}.ro span{font-size:14px;color:var(--grey)}
+.hrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.hrow .seg{margin:0}
+#lat .r.sel{font-weight:700}#lat .r:not(.sel){opacity:.45}
+#loop{width:100%;height:auto;max-height:640px;display:block}
+#loop .L{fill:var(--soft);stroke:var(--ink);stroke-width:1.5}#loop .m{stroke:var(--red);stroke-width:2}
+#loop .v{fill:var(--ink);fill-opacity:.32}#loop .v2{fill-opacity:.64}#loop .v3{fill-opacity:1}#loop .on{fill:var(--red);fill-opacity:1}
+#loop text{fill:var(--grey);font:600 13px Archivo,system-ui,sans-serif}#loop .rt{fill:var(--red)}#loop .out{fill:var(--ink)}
+#loop .lp{fill:none;stroke:var(--red);stroke-width:3}#loop .br{stroke:var(--red);stroke-width:2}#loop .ah{fill:var(--red)}#loop .dot{fill:var(--red)}
+#loop .bd{fill:var(--red);font-size:28px;font-weight:800}
+.hf figcaption{font-size:14px;color:var(--grey);margin-top:8px}
+</style>
+<header class="band" id="top">
+  <div class="hg">
+    <div class="ht">
+      <p class="kick">Interaktivní výklad prosincového přehledu výzkumu LLM od Sebastiana Raschky (Ahead of AI, 19. 12. 2026)</p>
+      <h1>Stejné vrstvy, víc průchodů</h1>
+      <p class="lede">Smyčkový (looped) transformer posílá každý token několikrát týmiž vrstvami. Získá tím hloubku, aniž by přibyla jediná nová váha, a platí za ni časem. Vyzkoušejte si to na modelu Inkling 2 Mini od Thinking Machines.</p>
+    </div>
+    <figure class="hf">
+      <svg id="loop" viewBox="0 0 380 552" role="img" aria-label="Sloupec 24 vrstev modelu Inkling 2 Mini. Vrstvy 7 až 18 jsou červeně ohraničené a šipka smyčky vrací token z vrstvy 18 zpět do vrstvy 7."></svg>
+      <figcaption>Inkling 2 Mini (základní checkpoint): 24 vrstev, MoE s 8 ze 128 expertů na token, hybridní lokální a globální pozornost, 26,4 mld. parametrů celkem. Ve formátu NVFP4/MXFP8 má checkpoint asi 20&nbsp;GB a běží na DGX Spark.</figcaption>
+    </figure>
+    <div class="hc">
+      <p class="lab" id="passLab">Kolikrát token projde prostřední dvanáctkou vrstev?</p>
+      <div class="hrow">
+        <div class="seg" id="passSeg" role="group" aria-labelledby="passLab"></div>
+        <button class="btn" type="button" id="replay">Pustit token znovu</button>
+      </div>
+      <div class="ro" aria-live="polite">
+        <div><b id="roL">48</b><span>aplikací vrstev na token</span></div>
+        <div><b id="roP">5,4 mld.</b><span>aktivních parametrů</span></div>
+        <div><b id="roT">37,8 tok/s</b><span>generování na DGX Spark</span></div>
+        <div><b id="roM">26,4 ms</b><span>na jeden token</span></div>
+      </div>
+      <div class="rows" id="lat"></div>
+      <p class="note">Každý průchod navíc přidá zhruba 5,8–5,9&nbsp;ms, zpomalení tedy roste téměř lineárně. Měřeno ve vLLM 0.35.0: prompt 4&nbsp;096 tokenů, 128 generovaných tokenů, medián z 5 běhů. Aktivní parametry: 3,4 mld. na jeden průchod a asi 1,0 mld. za každou smyčku navíc.</p>
+    </div>
+  </div>
+</header>
+
+<style>
+.cm{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.cm h4{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.cm h4 span{color:var(--red)}
+.cells{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
+.cells i{font-style:normal;font-size:13px;text-align:center;line-height:30px;background:var(--ink);color:var(--bg);font-variant-numeric:tabular-nums}
+.cells i.rep{background:var(--red);color:#fff}.cells i.g{background:transparent;color:var(--grey);outline:2px dashed var(--mute);outline-offset:-2px}
+.res .r{grid-template-columns:minmax(0,12em) minmax(0,1fr) 5.5em}
+.who{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--grey);margin:0 0 10px}.who i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;background:var(--ink)}.who i.x{background:var(--red)}
+.qa{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr);gap:4px 12px;font-size:15px;padding-top:8px;border-top:1px solid var(--mute)}
+@media(max-width:600px){.qa{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band sec" id="hloubka">
+  <div class="grid">
+    <aside class="num"><b>12×2</b><span>vrstvy ve smyčce proti 24 běžným, při stejném výpočtu</span></aside>
+    <div>
+      <h2>Smyčka nedá víc než stejný počet vrstev navíc</h2>
+      <p>Raschka připomíná nepříjemnou pravdu: smyčka sama o sobě nepřidává víc latentního uvažování než stejný počet vrstev navíc. Nanbeige4.2-3B proběhne svými 22 bloky dvakrát, takže na token udělá stejnou práci jako hypotetický model se 44 bloky. Rozdíl není v množství výpočtu, ale v tom, kolik různých vah ho dělá. Přepněte, co počítáme:</p>
+      <div class="box">
+        <div class="seg" id="hvSeg" role="group" aria-label="Co počítáme"></div>
+        <div class="cm">
+          <div><h4>Smyčkový model, 12 vrstev dvakrát <span id="nLoop"></span></h4><div class="cells" id="cLoop"></div></div>
+          <div><h4>Běžný model, 24 vrstev <span id="nReg"></span></h4><div class="cells" id="cReg"></div></div>
+        </div>
+        <p class="note" id="hvTxt" aria-live="polite"></p>
+      </div>
+      <p>Co to udělá s výsledky? Saunshi a kol. (ICLR 2025) porovnali přesně tuhle dvojici: 12vrstvý model ve dvou smyčkách proti běžnému 24vrstvému při stejném výpočtu.</p>
+      <div class="box res">
+        <div class="who"><span><i class="x"></i>smyčkový 12×2</span><span><i></i>běžný 24</span></div>
+        <div class="rows">
+          <div class="r"><span>Matematické slovní úlohy</span><div class="t"><i class="x" style="width:34.3%"></i></div><b>34,3&nbsp;%</b></div>
+          <div class="r"><span></span><div class="t"><i style="width:29.3%"></i></div><b>29,3&nbsp;%</b></div>
+          <div class="r"><span>Primitivy uvažování</span><div class="t"><i class="x" style="width:51.2%"></i></div><b>51,2&nbsp;%</b></div>
+          <div class="r"><span></span><div class="t"><i style="width:47.5%"></i></div><b>47,5&nbsp;%</b></div>
+          <div class="qa"><span>Faktické znalosti (closed-book QA)</span><span>lepší je běžný model</span></div>
+          <div class="qa"><span>Validační perplexita</span><span>lepší je běžný model, smyčkový přesto vyhrává v matematice</span></div>
+        </div>
+      </div>
+      <p class="take">Smyčka mění poměr vah a výpočtu. Na vybavování faktů model potřebuje hlavně různé váhy, na vícekrokové skládání řešení mu pomáhá opakovat tytéž.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.axw{display:grid;grid-template-columns:minmax(0,1fr) 8.8em;gap:4px 10px;max-width:640px}
+#axHead{display:grid;gap:2px;font-size:13px;color:var(--grey);font-weight:600}#axHead span{border-bottom:2px solid var(--grey);padding-bottom:2px}#axHead span:last-child{border-color:var(--ink);color:var(--ink)}
+#ax{display:grid;gap:2px}#ax i{height:11px;background:var(--ink)}#ax i.t{background:var(--grey)}#ax i.x{background:var(--red)}#ax i.t.x{opacity:.55}
+#axSide{display:flex;flex-direction:column-reverse;gap:2px;font-size:13px;line-height:1.25}#axSide span{border-left:3px solid var(--ink);padding-left:7px;display:flex;align-items:center}#axSide span.x{border-color:var(--red);color:var(--red)}
+.ro3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:16px}.ro3 div{background:var(--bg);padding:10px 12px}.ro3 b{display:block;font-size:clamp(22px,3vw,32px);font-stretch:118%;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.ro3 span{font-size:13px;color:var(--grey)}
+</style>
+<section class="band sec" id="osy">
+  <div class="grid">
+    <aside class="num"><b>2</b><span>osy, po kterých může model přidat výpočet</span></aside>
+    <div>
+      <h2>Model může přemýšlet do šířky i do hloubky</h2>
+      <p>Řetězec myšlenek (chain of thought, CoT) přidává výpočet do šířky: model vypíše víc tokenů a každý projde celou sítí. Smyčka přidává výpočet do hloubky: každý token projde sítí víckrát, ale navíc se nic nevypíše. Každá buňka mřížky je jedna aplikace vrstvy na jeden token.</p>
+      <div class="box">
+        <div class="seg" id="cotSeg" role="group" aria-label="Řetězec myšlenek"></div>
+        <div class="seg" id="opSeg" role="group" aria-label="Počet průchodů"></div>
+        <div class="axw">
+          <div id="axHead"></div><div></div>
+          <div id="ax" role="img" aria-label="Mřížka tokenů a vrstev"></div><div id="axSide"></div>
+        </div>
+        <div class="ro3" aria-live="polite">
+          <div><b id="axTok"></b><span>vypsaných tokenů</span></div>
+          <div><b id="axL"></b><span>aplikací vrstev celkem</span></div>
+          <div><b id="axMs"></b><span>čas generování na DGX Spark</span></div>
+        </div>
+        <p class="note">Schéma, ne měření: 4 tokeny odpovědi, 12 tokenů úvahy, jeden řádek mřížky jsou 3 vrstvy. Čas je počet tokenů krát naměřené ms na token z úvodu.</p>
+      </div>
+      <p>Proč na tom záleží právě teď: Anthropic ve své prosincové zprávě Alignment Risk Update ukazuje, že Model 7 je v syntetických úlohách na uvažování bez řetězce myšlenek nad trendem. Osa používá vlastní index bez popsané stupnice a Raschka upozorňuje, že z grafu nejde poznat, zda je Model 7 smyčkový, ani že jde o průlom. GPT-6 Astra smyčkovou architekturu má. Data Epoch AI z OTIS Mock AIME ukazují, že nejlépe dopadne, když latentní výpočet zkombinuje s řetězcem myšlenek.</p>
+      <p class="take">Raschkův odhad na rok 2027: smyčky převezme víc architektur. Řetězec myšlenek zůstane, jen bude úspornější na tokeny.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+#strip{display:flex;gap:2px;margin:6px 0 10px}#strip i{flex:1;height:60px;background:var(--grey)}#strip i.f{background:var(--ink)}#strip i.q{background:var(--red)}
+#stripKey{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;margin-bottom:14px}#stripKey i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;background:var(--grey)}#stripKey i.f{background:var(--ink)}#stripKey i.q{background:var(--red)}
+.ctxrow{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:600}
+.o{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,38%);gap:2px 16px;padding:9px 0;border-top:1px solid var(--mute);transition:opacity .2s}
+.o b{display:block}.o small{color:var(--grey);font-size:14px;display:block}.o .t{align-self:center;height:16px}.o.dim{opacity:.25}
+@media(max-width:600px){.o{grid-template-columns:minmax(0,1fr)}}
+.ohead{display:flex;justify-content:space-between;font-size:13px;color:var(--grey)}
+</style>
+<section class="band sec" id="pozornost">
+  <div class="grid">
+    <aside class="num"><b>30/40</b><span>vrstev Qwen4 tvoří Gated DeltaNet</span></aside>
+    <div>
+      <h2>Plná pozornost ustupuje hybridům</h2>
+      <p>V roce 2025 měla velká část otevřených modelů plnou pozornost v každé vrstvě. V první polovině roku 2026 se váha přesunula k hybridům, které si plnou pozornost nechávají jen v části vrstev. Ve druhé polovině je to zhruba půl na půl mezi takovými hybridy a modely, které plnou pozornost nemají vůbec.</p>
+      <p>Úspora má dvě podoby. Řídká (sparse) pozornost čte jen vybranou podmnožinu tokenů, takže šetří výpočet. Rekurentní vrstvy jako Gated DeltaNet drží stav pevné velikosti, takže šetří paměť. Zhuštěný stav ale špatně vybavuje přesná místa z historie, proto se tyhle vrstvy míchají s plnou nebo řídkou pozorností.</p>
+      <div class="box">
+        <div class="seg" id="mdSeg" role="group" aria-label="Model"></div>
+        <div id="strip" role="img" aria-label="Pás vrstev modelu"></div>
+        <div id="stripKey" aria-live="polite"></div>
+        <div class="ctxrow"><label for="ctx">Délka kontextu</label><span id="ctxV"></span></div>
+        <input type="range" id="ctx" min="0" max="4" step="1" value="2">
+        <div class="rows" style="margin-top:8px">
+          <div class="r"><span>Paměť na kontext</span><div class="t"><i id="bMem"></i></div><b id="vMem"></b></div>
+          <div class="r"><span>Výpočet pozornosti na nový token</span><div class="t"><i class="x" id="bCmp"></i></div><b id="vCmp"></b></div>
+        </div>
+        <p class="note">Ilustrační model, ne měření: 100&nbsp;% je stejně hluboký model s plnou pozorností ve všech vrstvách. Stav DeltaNetu počítáme jako 1&nbsp;024 tokenů, řídká vrstva drží celou cache a čte z ní 2&nbsp;048 tokenů. Článek mechanismus QSA ani pořadí vrstev nepopisuje, pás je proto schematický.</p>
+      </div>
+
+      <h3>Říjnová desítka otevřených architektur</h3>
+      <p>Deset otevřených modelů z října 2026 ukazuje, jak pestrý je dnešní mix. Vyberte mechanismus:</p>
+      <div class="seg" id="octSeg" role="group" aria-label="Mechanismus"></div>
+      <div class="ohead"><span>model a jeho pozornost</span><span>velikost, log. škála do 1 bil.</span></div>
+      <div id="oct"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.dev{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:700px){.dev{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr)}}
+.slot{border:2px solid var(--ink);padding:12px;background:var(--bg)}
+.slot h4{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.ram{height:54px;background:var(--mute);display:flex;gap:2px}.ram i{display:flex;align-items:center;padding:0 8px;font:600 13px Archivo,sans-serif;font-style:normal;color:var(--bg);background:var(--ink);overflow:hidden;white-space:nowrap;transition:width .35s}.ram i.x{background:var(--red);color:#fff}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--grey);margin-top:4px}
+.ssd{min-height:54px;display:flex;align-items:center;font-size:14px;color:var(--grey)}.ssd i{font-style:normal;background:var(--red);color:#fff;padding:8px 10px;font-weight:600}
+.peak{font-size:clamp(30px,4vw,46px);font-weight:800;font-stretch:118%;line-height:1;margin:14px 0 2px;font-variant-numeric:tabular-nums}
+#spd .r{grid-template-columns:minmax(0,12em) minmax(0,1fr) 8.5em}#spd .r.sel{font-weight:700}#spd .r:not(.sel){opacity:.45}
+</style>
+<section class="band sec" id="qwen4">
+  <div class="grid">
+    <aside class="num"><b>4,8×</b><span>rychlejší generování než hustý Qwen3.8-27B na DGX Spark</span></aside>
+    <div>
+      <h2>Qwen4 se vejde na stůl, v lazy módu i do 11&nbsp;GiB</h2>
+      <p>Qwen4-35B-A3B staví na Qwen3.6-35B-A3B: Gated DeltaNet ve 30 ze 40 vrstev. Ve zbylých deseti nahradil plnou gated attention řídkou pozorností Qwen Sparse Attention (QSA), kterou Qwen poprvé nasadil ve 125miliardovém Qwen3.8-Flash-Next. Číslo 35B v názvu trochu mate: model používá ještě 20miliardovou n-gramovou tabulku embeddingů a jádro s embeddingy dává podle článku asi 55 mld. parametrů.</p>
+      <div class="box">
+        <div class="seg" id="cfSeg" role="group" aria-label="Konfigurace"></div>
+        <div class="dev">
+          <div class="slot"><h4><span>Paměť DGX Spark</span><span>špička RAM</span></h4><div class="ram" id="ram"></div><div class="ticks"><span>0</span><span>10</span><span>20</span><span>30</span><span>40 GiB</span></div><div class="peak" id="peak"></div></div>
+          <div class="slot"><h4><span>SSD</span></h4><div class="ssd" id="ssd"></div></div>
+        </div>
+        <p class="note" id="cfNote" aria-live="polite"></p>
+        <p class="lab" style="margin-top:18px">Generování tokenů</p>
+        <div class="rows" id="spd"></div>
+        <p class="note">llama.cpp, kontext 8K, kvantizace Q4_K_M. Zpracování promptu je u Qwen4 2,5× rychlejší než u Qwen3.8-27B.</p>
+      </div>
+      <p class="take">Raschka ho zvažuje jako model pro každodenní lokální práci.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.pw{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:center}
+@media(min-width:760px){.pw{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
+#curve{width:100%;height:auto;display:block}#curve text{fill:var(--grey);font:600 13px Archivo,sans-serif}#curve .ax{stroke:var(--grey);stroke-width:1}#curve .cv{fill:none;stroke:var(--ink);stroke-width:2.5}#curve .gd{stroke:var(--red);stroke-dasharray:4 4}#curve .pt{fill:var(--red)}
+</style>
+<section class="band sec" id="pretrain">
+  <div class="grid">
+    <aside class="num"><b>2,3</b><span>ztráta, když model dá správnému slovu 10&nbsp;%</span></aside>
+    <div>
+      <h2>Pre-training nestagnuje, jen přestal být vzrušující</h2>
+      <p>OpenAI zveřejnilo graf log-perplexity svých základních modelů v čase a křivka dál klesá. Raschka z toho čte, že pre-training se nezastavil, jen je nudný. Pořád dodává znalosti, na kterých pak stojí učení s ověřitelnými odměnami (RLVR) i harnessy, a velké laboratoře do něj budou dál investovat. Sám by rád viděl stejný graf s tréninkovým výpočtem (FLOPs) na vodorovné ose.</p>
+      <div class="box">
+        <div class="pw">
+          <div>
+            <p>Model doplňuje větu „Na dezert si dám…“ a slovu „čokoládu“ přidělí pravděpodobnost:</p>
+            <div class="ctxrow"><label for="pp">Pravděpodobnost správného tokenu</label><span id="ppV"></span></div>
+            <input type="range" id="pp" min="1" max="99" step="1" value="10">
+            <div class="ro3" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+              <div><b id="lossV"></b><span>ztráta, −ln p</span></div>
+              <div><b id="pplV"></b><span>perplexita, e na ztrátu</span></div>
+            </div>
+            <p class="note">Perplexita 10 znamená, že model váhá zhruba jako mezi 10 stejně pravděpodobnými slovy.</p>
+          </div>
+          <svg id="curve" viewBox="0 0 400 215" role="img" aria-label="Křivka ztráty minus logaritmus p s vyznačeným bodem"></svg>
+        </div>
+      </div>
+      <p>Druhý graf (8. 12.) staví ztrátu základního modelu na kódu proti skóre post-trénovaných modelů v AA Progress Index v1, který pracuje na log-odds škále. Ztráta skoro neodliší GPT-4o od o1-preview, index je ale od sebe vzdálí hodně, a to je práce post-trainingu. Strmý celkový trend podle Raschky přesto táhne z velké části pre-training. Navrhuje pokus: vzít základ GPT-4o a aplikovat na něj pozdější post-training.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+#lagRows .r.sel{font-weight:700}@media(max-width:600px){.axr>div{grid-column:1/-1;order:3}.axr>span{display:none}}
+.big{font-size:clamp(44px,6vw,72px);font-weight:800;font-stretch:125%;line-height:1;font-variant-numeric:tabular-nums}
+.bigrow .big{font-size:clamp(44px,6vw,72px);color:var(--ink)}.bigrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:6px}.bigrow span{color:var(--grey);font-size:15px}
+.fw{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:center}
+@media(min-width:760px){.fw{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#flow{width:100%;height:auto;display:block;max-width:460px}
+#flow circle{fill:var(--bg);stroke:var(--ink);stroke-width:2}#flow circle.src{fill:var(--red);stroke:var(--red)}#flow circle.dst{stroke:var(--red);stroke-width:4}
+#flow text{fill:var(--ink);font:800 16px Archivo,sans-serif;font-stretch:112%}#flow text.src{fill:#fff}
+#flow .fa{fill:none;stroke:var(--red);stroke-width:3.5}#flow .ah2{fill:var(--red)}
+#idT b{font-size:20px;font-stretch:112%}
+</style>
+<section class="band sec" id="odstup">
+  <div class="grid">
+    <aside class="num"><b>106</b><span>dní náskoku proprietární špičky k 16. 12. 2026</span></aside>
+    <div>
+      <h2>Otevřené modely zaostávají o dva až šest měsíců</h2>
+      <p>Metoda: u otevřeného modelu se vezme den zveřejnění vah a najde se první veřejný proprietární model se stejným skóre v AA Progress Index v1. Počet dní mezi nimi je odstup. Dokud nevyjde lepší otevřený model, odstup aktuálního lídra roste každým dnem o den.</p>
+      <div class="box">
+        <div class="bigrow"><span class="big" id="lagBig"></span><span>dní za proprietární špičkou, stav k <b id="dayV"></b></span></div>
+        <label class="lab" for="day" style="display:block">Posuňte datum od vydání Kimi K3.1 Pro</label>
+        <input type="range" id="day" min="0" max="42" step="1" value="42">
+        <div class="seg" id="daySeg" role="group" aria-label="Skok na datum" style="margin-top:6px"></div>
+        <div class="rows" id="lagRows"></div>
+        <p class="note">Prvním proprietárním modelem se skóre Kimi K3.1 Pro byl Claude Fable 5.1 (Progress Index 337). Lídři z USA a z Číny jsou podle této míry asi 3 měsíce od sebe; soukromé laboratoře mohou mít v záloze víc, než ukazují. Amazon Ergo (1,1 bil. parametrů, 55 mld. aktivních) se stal nejlepším americkým otevřeným modelem v AA Intelligence Indexu.</p>
+      </div>
+
+      <h3>Nápady putují všemi směry</h3>
+      <p>Raschka tvrdí, že se americké a čínské otevřené modely navzájem zlepšují a že z otevřené práce těží i proprietární modely. Klepněte na nápad a uvidíte, odkud přišel a kdo ho převzal.</p>
+      <div class="seg" id="idSeg" role="group" aria-label="Nápad"></div>
+      <div class="box fw">
+        <svg id="flow" viewBox="0 0 400 270" role="img" aria-label="Tři regiony USA, Čína a Evropa se šipkami podle vybraného nápadu"></svg>
+        <p id="idT" aria-live="polite" style="margin:0"></p>
+      </div>
+      <p>Z Evropy zatím Raschka našel dva příklady opačného směru, RMSNorm a DeltaNet, a ptá se čtenářů na třetí. V debatě o tom, zda chránit spolu s vahami i „algoritmická tajemství“, jak navrhuje Dario Amodei, se ptá, jestli by do té kategorie nespadal i Transformer z roku 2017. Varuje, že když laboratoře budou sdílet méně, může to vypadat jako vytahování žebříku za sebou.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.tb{height:34px;display:flex;gap:2px;background:var(--mute)}.tb i{display:flex;align-items:center;padding:0 8px;font:600 13px Archivo,sans-serif;font-style:normal;white-space:nowrap;overflow:hidden}.tb i.x{background:var(--red);color:#fff}.tb i.g{background:var(--grey);color:var(--bg)}
+#scV{font-size:22px;font-weight:800;font-stretch:112%;margin:14px 0 0}
+</style>
+<section class="band sec" id="harness">
+  <div class="grid">
+    <aside class="num"><b id="gapNum">+5,91</b><span>bodu náskok Kimi K3.1 Pro před DeepSeekem (minus znamená, že vede DeepSeek)</span></aside>
+    <div>
+      <h2>Žebříček měří model i harness, ve kterém běží</h2>
+      <p>V Intelligence Indexu v5.0.2 od Artificial Analysis (AA) vede Kimi K3.1 Pro s 46,6 bodu za 3,68&nbsp;$ na úlohu před DeepSeek V4.1 Flash se 40,6 bodu za 0,86&nbsp;$. DeepSeek si od verze 1017 polepšil z 32,4 bodu bez změny architektury, jenže na úlohu vypíše kolem 208 tis. výstupních tokenů, zhruba trojnásobek Kimi (72 tis.). A právě tady se láme chleba.</p>
+      <p>AA pouští Terminal-Bench 4.1 a TB-Science v mini-swe-agentovi, který kontext nekomprimuje. DeepSeek na TB-Science spotřeboval asi 650 tis. tokenů na úlohu:</p>
+      <div class="box">
+        <p class="lab">Pokusy DeepSeeku na TB-Science</p>
+        <div class="tb"><i class="x" style="width:41%">41&nbsp;% narazilo na strop 1 mil. tokenů</i></div>
+        <p class="note" style="margin-bottom:14px">Pokusy, které narazily na strop, se počítaly jako neúspěch.</p>
+        <div class="rows">
+          <div class="r"><span>Úspěšnost v harnessu AA (mini-swe-agent)</span><div class="t"><i style="width:30%"></i></div><b>≈&nbsp;30&nbsp;%</b></div>
+          <div class="r"><span>Úspěšnost podle DeepSeeku (Claude Code, komprimuje kontext)</span><div class="t"><i class="x" style="width:46.5%"></i></div><b>46,5&nbsp;%</b></div>
+        </div>
+      </div>
+      <p>Co se stane s pořadím, když harness vyměníme? Raschkovy přepočty:</p>
+      <div class="box">
+        <div class="seg" id="scSeg" role="group" aria-label="Scénář"></div>
+        <div class="rows" id="scRows"></div>
+        <p id="scV" aria-live="polite"></p>
+        <p class="note" id="scNote"></p>
+      </div>
+      <p class="take">Číslo na žebříčku je měření dvojice model a harness. U modelů, které hodně „mluví“, o výsledku rozhoduje i to, jestli harness umí zhušťovat kontext.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.sum{display:grid;gap:3px;grid-template-columns:minmax(0,1fr);margin:0 0 28px;padding:0;list-style:none}
+@media(min-width:760px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sum li{background:var(--soft);padding:14px 16px}.sum b{display:block;font-stretch:112%}
+.qz{border:0;border-top:2px solid var(--ink);padding:14px 0 6px;margin:0}.qz legend{font-weight:700;font-size:18px;padding:0;float:left;width:100%;margin-bottom:10px}
+.opts{clear:both;display:flex;flex-wrap:wrap;gap:8px}.opts button{min-height:44px;padding:8px 14px;border:2px solid var(--ink);background:transparent;color:inherit;font:500 16px Archivo,sans-serif;text-align:start;cursor:pointer}
+.opts button:disabled{cursor:default;opacity:.5}.opts button.ok{background:var(--ink);color:var(--bg);opacity:1}.opts button.bad{border-color:var(--red);color:var(--red);opacity:1;text-decoration:line-through}
+.ex{font-size:15px;margin:10px 0 4px}
+</style>
+<section class="band sec" id="kviz">
+  <div class="grid">
+    <aside class="num"><b id="qScore">0/5</b><span>správných odpovědí</span></aside>
+    <div>
+      <h2>Co si odnést</h2>
+      <ul class="sum">
+        <li><b>Smyčka je hloubka bez nových vah.</b>Inkling 2 Mini za ni na DGX Spark platí asi 5,9&nbsp;ms za každý průchod navíc.</li>
+        <li><b>Při stejném výpočtu smyčka pomáhá v uvažování.</b>Běžné vrstvy zase lépe drží faktické znalosti.</li>
+        <li><b>Hybridní pozornost je nový standard.</b>Rekurentní vrstvy šetří paměť, řídká pozornost výpočet.</li>
+        <li><b>Qwen4 je lokálně 4,8× rychlejší než hustý Qwen3.8-27B.</b>Lazy mód stáhne špičku RAM na 10,9&nbsp;GiB.</li>
+        <li><b>Otevřené modely jsou asi 2–6 měsíců za proprietárními.</b>A skóre na žebříčku záleží i na harnessu.</li>
+        <li><b>Učit se programovat má pořád smysl.</b>Raschka radí rozumět kódu a základům, abyste uměli agenty řídit, a zároveň se učit vyvíjet s nimi.</li>
+      </ul>
+      <h3 style="margin-top:0">Pět otázek na závěr</h3>
+      <div id="quiz"></div>
+      <button class="btn" type="button" id="qReset" style="margin-top:16px">Zkusit znovu</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{background:var(--ink);color:var(--bg)}.foot p{max-width:80ch}.foot a{color:var(--bg)}
+</style>
+<footer class="band foot" id="zdroj">
+  <div class="grid">
+    <aside class="num"><b>Zdroj</b></aside>
+    <div>
+      <p>Podle článku Sebastiana Raschky <a href="https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4">Looped Transformers, Qwen4 on the DGX Spark, and the Open-Weight Gap</a> (Ahead of AI, prosincový přehled výzkumu LLM, 19. 12. 2026). Text je volně převyprávěný v češtině. Čísla pocházejí z článku a z měření, která cituje (Artificial Analysis, Epoch AI, autorovy testy na DGX Spark). Schémata označená jako ilustrační nejsou měření.</p>
+      <p>Studie o smyčce proti hlubšímu modelu: Saunshi a kol., ICLR 2025, <a href="https://arxiv.org/abs/2502.17416">arXiv 2502.17416</a>.</p>
+      <p>Mimo tento výklad zůstaly části článku o kalkulačce paměti LLM, osobní poznámka autora a anketa.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const nf=(x,d=1)=>x.toLocaleString('cs-CZ',{minimumFractionDigits:d,maximumFractionDigits:d});
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const S={pass:2,hv:0,cot:1,op:1,mdl:2,ctx:2,oct:0,cfg:1,day:42,idea:6,scen:0,p:10,q:{}};
+const R={};
+const seg=(box,labels,key,cb)=>{
+  box.innerHTML=labels.map((l,i)=>`<button type="button" data-i="${i}">${l}</button>`).join('');
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=+b.dataset.i;cb();});
+  return ()=>box.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===S[key])));
+};
+const mk=(tag,attrs,parent)=>{const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.appendChild(n);return n;};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const pct=x=>x<1?nf(x,2)+'\u00a0%':nf(x,x<10?1:0)+'\u00a0%';
+
+/* úvod: smyčka */
+try{
+  const svg=$('loop'),Y=i=>520-i*20,CY=i=>Y(i)+7.5,mid=(CY(7)+CY(18))/2;
+  const defs=mk('defs',{},svg);
+  const mr=mk('marker',{id:'ah',viewBox:'0 0 10 10',refX:'7',refY:'5',markerWidth:'6',markerHeight:'6',orient:'auto-start-reverse'},defs);
+  mk('path',{d:'M0 0L10 5L0 10z',class:'ah'},mr);
+  const rects=[];
+  for(let i=1;i<=24;i++)rects[i]=mk('rect',{x:70,y:Y(i),width:190,height:15,rx:2,class:'L'+(i>=7&&i<=18?' m':'')},svg);
+  [1,6,7,18,19,24].forEach(i=>{mk('text',{x:62,y:CY(i)+4.5,'text-anchor':'end'},svg).textContent=i;});
+  mk('line',{x1:40,x2:40,y1:Y(18),y2:Y(7)+15,class:'br'},svg);
+  mk('text',{x:30,y:mid,'text-anchor':'middle',transform:`rotate(-90 30 ${mid})`,class:'rt'},svg).textContent='sdílené váhy, vrstvy 7–18';
+  const lp=mk('path',{d:`M262 ${CY(18)} C 342 ${CY(18)} 342 ${CY(7)} 268 ${CY(7)}`,class:'lp','marker-end':'url(#ah)'},svg);
+  const bd=mk('text',{x:322,y:mid+10,class:'bd'},svg);
+  const dot=mk('circle',{r:7,cx:0,cy:0,class:'dot',visibility:'hidden'},svg);
+  mk('text',{x:165,y:544,'text-anchor':'middle'},svg).textContent='vstupní token';
+  mk('text',{x:165,y:26,'text-anchor':'middle',class:'out'},svg).textContent='výstup: další token';
+  const H=[[24,'3,4',68.0,14.7],[36,'≈\u00a04,4',48.6,20.6],[48,'5,4',37.8,26.4]];
+  const PL=['1 průchod','2 průchody','3 průchody'],INC=[14.7,5.9,5.8];
+  $('lat').innerHTML=PL.map((l,i)=>`<div class="r" data-i="${i}"><span>${l}</span><div class="t">${INC.slice(0,i+1).map((v,j)=>`<i class="${j?'x':''}" style="width:${v/28*100}%"></i>`).join('')}</div><b>${nf(H[i][3])}\u00a0ms</b></div>`).join('');
+  let run=0;
+  const visit=r=>{const c=(+r.dataset.c||0)+1;r.dataset.c=c;r.classList.add('v');if(c>1)r.classList.add('v'+Math.min(c,3));};
+  const travel=me=>new Promise(res=>{const len=lp.getTotalLength(),t0=performance.now();const f=now=>{dot.setAttribute('visibility','visible');if(me!==run){dot.setAttribute('visibility','hidden');return res();}const t=Math.min(1,(now-t0)/380),p=lp.getPointAtLength(len*t);dot.setAttribute('cx',p.x);dot.setAttribute('cy',p.y);if(t<1)requestAnimationFrame(f);else{dot.setAttribute('visibility','hidden');res();}};requestAnimationFrame(f);});
+  const play=async()=>{
+    const me=++run,P=S.pass+1,cnt=$('roL');
+    rects.forEach(r=>{if(r){r.classList.remove('v','v2','v3','on');r.dataset.c=0;}});
+    bd.textContent='×'+P;
+    const seq=[];for(let i=1;i<=6;i++)seq.push(i);
+    for(let p=1;p<=P;p++){if(p>1)seq.push(0);for(let i=7;i<=18;i++)seq.push(i);}
+    for(let i=19;i<=24;i++)seq.push(i);
+    if(RM.matches){seq.forEach(s=>s&&visit(rects[s]));cnt.textContent=H[S.pass][0];return;}
+    let n=0,prev=null;
+    for(const s of seq){
+      if(me!==run)return;
+      if(prev){prev.classList.remove('on');visit(prev);prev=null;}
+      if(!s){await travel(me);continue;}
+      rects[s].classList.add('on');prev=rects[s];n++;cnt.textContent=n;
+      await sleep(55);
+    }
+    if(prev&&me===run){prev.classList.remove('on');visit(prev);}
+  };
+  const up=seg($('passSeg'),['1','2','3'],'pass',()=>R.hero());
+  R.hero=()=>{up();const h=H[S.pass];$('roP').textContent=h[1]+' mld.';$('roT').textContent=nf(h[2])+' tok/s';$('roM').textContent=nf(h[3])+'\u00a0ms';
+    document.querySelectorAll('#lat .r').forEach((r,i)=>r.classList.toggle('sel',i===S.pass));play();};
+  $('replay').addEventListener('click',()=>play());
+}catch(e){console.error(e)}
+
+/* vrstvy vs. průchody */
+try{
+  const up=seg($('hvSeg'),['Parametry: váhy v paměti','Výpočet: práce na token'],'hv',()=>R.depth());
+  const cells=a=>a.map(([t,c])=>`<i class="${c}">${t}</i>`).join('');
+  R.depth=()=>{up();const p=S.hv===0;
+    $('cLoop').innerHTML=cells(Array.from({length:24},(_,k)=>[k%12+1,k>=12?(p?'g':'rep'):'']));
+    $('cReg').innerHTML=cells(Array.from({length:24},(_,k)=>[k+1,'']));
+    $('nLoop').textContent=p?'12 vrstev vah':'24 aplikací';
+    $('nReg').textContent=p?'24 vrstev vah':'24 aplikací';
+    $('hvTxt').textContent=p?'Smyčkový model drží v paměti jen polovinu vah. Druhá dvanáctka nic nového neukládá, jen znovu použije první.':'Na každý token udělají oba modely stejnou práci: 24 aplikací vrstvy. Smyčkový ji ale dělá dvakrát týmiž vahami.';};
+}catch(e){console.error(e)}
+
+/* dvě osy výpočtu */
+try{
+  const uc=seg($('cotSeg'),['Bez řetězce myšlenek','S řetězcem myšlenek'],'cot',()=>R.axes());
+  const uo=seg($('opSeg'),['1 průchod','2 průchody','3 průchody'],'op',()=>R.axes());
+  R.axes=()=>{uc();uo();
+    const cols=S.cot?16:4,rows=8+4*S.op,L=24+12*S.op,ms=[14.7,20.6,26.4][S.op],tpl=`repeat(${cols},minmax(0,1fr))`;
+    let h='';for(let r=rows-1;r>=0;r--)for(let c=0;c<cols;c++)h+=`<i class="${S.cot&&c<12?'t':''}${r>=8?' x':''}"></i>`;
+    $('ax').style.gridTemplateColumns=tpl;$('ax').innerHTML=h;
+    $('axHead').style.gridTemplateColumns=tpl;
+    $('axHead').innerHTML=(S.cot?'<span style="grid-column:span 12">12 tokenů úvahy</span>':'')+'<span style="grid-column:span 4">odpověď</span>';
+    $('axSide').innerHTML='<span style="flex:8">základní průchod, 24 vrstev</span>'+(S.op?`<span class="x" style="flex:${4*S.op}">smyčka navíc, +${12*S.op} vrstev</span>`:'');
+    $('axTok').textContent=cols;$('axL').textContent=(cols*L).toLocaleString('cs-CZ');$('axMs').textContent=nf(cols*ms,0)+'\u00a0ms';};
+}catch(e){console.error(e)}
+
+/* hybridní pozornost */
+try{
+  const MD=[{n:'Plná pozornost',f:40,q:0,d:0},{n:'Qwen3.6-35B-A3B',f:10,q:0,d:30},{n:'Qwen4-35B-A3B',f:0,q:10,d:30},{n:'Qwen3-Next',f:12,q:0,d:36}];
+  const CX=[4096,16384,65536,262144,1048576],CXL=['4K','16K','64K','256K','1M'];
+  const up=seg($('mdSeg'),MD.map(m=>m.n),'mdl',()=>R.att());
+  $('ctx').addEventListener('input',e=>{S.ctx=+e.target.value;R.att();});
+  R.att=()=>{up();const m=MD[S.mdl],L=CX[S.ctx],N=m.f+m.q+m.d,x=m.f?'f':'q';
+    const arr=Array.from({length:N},(_,i)=>!m.d?'f':(i%4===3?x:'d'));
+    $('strip').innerHTML=arr.map(t=>`<i class="${t}"></i>`).join('');
+    $('stripKey').innerHTML=[[m.f,'f','plná pozornost'],[m.q,'q','řídká pozornost QSA'],[m.d,'d','Gated DeltaNet']].filter(k=>k[0]).map(([c,t,l])=>`<span><i class="${t}"></i>${c}× ${l}</span>`).join('');
+    const base=N*L,mem=(m.f+m.q)*L+m.d*1024,cmp=m.f*L+m.q*Math.min(L,2048)+m.d*1024,pm=mem/base*100,pc=cmp/base*100;
+    $('bMem').style.width=pm+'%';$('vMem').textContent=pct(pm);$('bCmp').style.width=Math.max(pc,.4)+'%';$('vCmp').textContent=pct(pc);
+    $('ctxV').textContent=CXL[S.ctx]+' tokenů';$('ctx').value=S.ctx;};
+  const OCT=[['Kolibri-1','78B',78,'GQA + posuvné okno (SWA); Německo',[1]],['Ling 3.1 Flash','560B',560,'Kimi Delta Attention + gated MLA ve stylu DeepSeeku',[2,3]],['Muse Spark Open','816B',816,'GQA + SWA, LatentMoE; Meta',[1]],['Nemotron 3.5 Super VL','120B-A12B',120,'vrstvy Mamba-2, jen 8 vrstev pozornosti, LatentMoE',[3]],['Dory1.0','4B',4,'smyčkový transformer',[4]],['Reflection Beam','501B',501,'GQA + SWA',[1]],['Recursive Flint','40B-A2.5B',40,'klasické MoE, GQA + SWA',[1]],['MiniMax M3.1-Flash','428B',428,'MiniMax Sparse Attention',[2]],['LFM3','1.7B',1.7,'krátké konvoluce + pozornost',[3]],['Mistral Large 4','1T',1000,'MLA + řídká pozornost',[2]]];
+  $('oct').innerHTML=OCT.map(o=>`<div class="o"><div><b>${o[0]} · ${o[1]}</b><small>${o[3]}</small></div><div class="t"><i style="width:${Math.log10(o[2])/3*100}%"></i></div></div>`).join('');
+  const uo=seg($('octSeg'),['Vše','GQA + posuvné okno','MLA nebo řídká','Rekurentní a konvoluční','Smyčka'],'oct',()=>R.oct());
+  R.oct=()=>{uo();document.querySelectorAll('#oct .o').forEach((r,i)=>r.classList.toggle('dim',S.oct>0&&!OCT[i][4].includes(S.oct)));};
+}catch(e){console.error(e)}
+
+/* Qwen4 */
+try{
+  const CF=[
+    {n:'Qwen3.8-27B (hustý)',ram:20.2,parts:[[20.2,'váhy a cache','']],ssd:0,tok:11.5,tt:'11,5 tok/s',note:'Hustý model: každý token projde všemi vahami.'},
+    {n:'Qwen4-35B-A3B',ram:32.5,parts:[[20.5,'jádro a cache',''],[12,'n-gramová tabulka','x']],ssd:0,tok:55,tt:'≈\u00a055 tok/s',note:'Při načtení zabere 32,0 GiB proti 20,4 GiB u Qwen3.6-35B-A3B. Rozdíl zhruba 12 GiB jde hlavně na n-gramovou tabulku; dělení pruhu je přibližné.'},
+    {n:'Qwen4, lazy mód',ram:10.9,parts:[[10.9,'jádro a cache','']],ssd:1,tok:52.5,tt:'≈\u00a052–53 tok/s',note:'Přepínač --lazy-mode on nechá tabulku na SSD. Generování je asi o 5 % pomalejší při promptu 512 tokenů a o 3,5 % při 4 096 tokenech (256 generovaných tokenů, medián 6 běhů). Rychlost v grafu je odhad z těchto procent.'}];
+  const up=seg($('cfSeg'),CF.map(c=>c.n),'cfg',()=>R.q4());
+  $('spd').innerHTML=CF.map(c=>`<div class="r"><span>${c.n}</span><div class="t"><i class="${c.ssd?'g':(c.tok>50?'x':'')}" style="width:${c.tok/60*100}%"></i></div><b>${c.tt}</b></div>`).join('');
+  R.q4=()=>{up();const c=CF[S.cfg];
+    $('ram').innerHTML=c.parts.map(([v,l,k])=>`<i class="${k}" style="width:${v/40*100}%" title="${l}">${l}</i>`).join('');
+    $('peak').textContent=nf(c.ram)+' GiB';
+    $('ssd').innerHTML=c.ssd?'<i>n-gramová tabulka, 20 mld. parametrů</i>':'Tabulka je v paměti, SSD jen drží soubory modelu.';
+    $('cfNote').textContent=c.note;
+    document.querySelectorAll('#spd .r').forEach((r,i)=>r.classList.toggle('sel',i===S.cfg));};
+}catch(e){console.error(e)}
+
+/* pre-training: ztráta a perplexita */
+try{
+  const svg=$('curve'),X=q=>48+q*332,Yv=v=>182-v/4.7*160;
+  mk('line',{x1:48,x2:380,y1:182,y2:182,class:'ax'},svg);mk('line',{x1:48,x2:48,y1:16,y2:182,class:'ax'},svg);
+  [[.01,'1 %'],[.5,'50 %'],[1,'100 %']].forEach(([q,l])=>mk('text',{x:X(q),y:202,'text-anchor':'middle'},svg).textContent=l);
+  [0,2,4].forEach(v=>mk('text',{x:40,y:Yv(v)+4,'text-anchor':'end'},svg).textContent=v);
+  mk('text',{x:58,y:22},svg).textContent='ztráta';
+  let d='';for(let k=1;k<=100;k++){const q=k/100;d+=(k>1?'L':'M')+X(q).toFixed(1)+' '+Yv(-Math.log(q)).toFixed(1);}
+  mk('path',{d,class:'cv'},svg);
+  const gx=mk('line',{class:'gd'},svg),gy=mk('line',{class:'gd'},svg),pt=mk('circle',{r:7,class:'pt'},svg);
+  $('pp').addEventListener('input',e=>{S.p=+e.target.value;R.pre();});
+  R.pre=()=>{const q=S.p/100,l=-Math.log(q),x=X(q),y=Yv(l);$('pp').value=S.p;
+    $('ppV').textContent=S.p+'\u00a0%';$('lossV').textContent=nf(l,2);$('pplV').textContent=nf(1/q,1);
+    pt.setAttribute('cx',x);pt.setAttribute('cy',y);
+    gx.setAttribute('x1',x);gx.setAttribute('x2',x);gx.setAttribute('y1',y);gx.setAttribute('y2',182);
+    gy.setAttribute('x1',48);gy.setAttribute('x2',x);gy.setAttribute('y1',y);gy.setAttribute('y2',y);};
+}catch(e){console.error(e)}
+
+/* odstup otevřených modelů */
+try{
+  const LAG=[['Llama 3.1 405B',71],['DeepSeek-R1',130],['Kimi K3',95],['Amazon Ergo',175],['Kimi K3.1 Pro při vydání',64]];
+  $('lagRows').innerHTML='<div class="r axr" style="color:var(--grey);font-size:13px"><span></span><div style="display:flex;justify-content:space-between"><span>0</span><span>2 měs.</span><span>4 měs.</span><span>6 měs.</span></div><span></span></div>'
+    +LAG.map(([n,v])=>`<div class="r"><span>${n}</span><div class="t"><i style="width:${v/180*100}%"></i></div><b>${v} dní</b></div>`).join('')
+    +'<div class="r sel"><span>Kimi K3.1 Pro k vybranému dni</span><div class="t"><i class="x" id="lagLive"></i></div><b id="lagLiveV"></b></div>';
+  const DJ=[[0,'4. 11.: vydání'],[29,'3. 12.'],[42,'16. 12.']];
+  $('daySeg').innerHTML=DJ.map(([d,l])=>`<button type="button" data-d="${d}">${l}</button>`).join('');
+  $('daySeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.day=+b.dataset.d;R.lag();});
+  $('day').addEventListener('input',e=>{S.day=+e.target.value;R.lag();});
+  R.lag=()=>{const dt=new Date(2026,10,4+S.day),v=64+S.day;$('day').value=S.day;
+    $('dayV').textContent=`${dt.getDate()}. ${dt.getMonth()+1}. ${dt.getFullYear()}`;$('lagBig').textContent=v;
+    $('lagLive').style.width=v/180*100+'%';$('lagLiveV').textContent=v+' dní';
+    $('daySeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===S.day)));};
+}catch(e){console.error(e)}
+
+/* tok nápadů */
+try{
+  const svg=$('flow'),RG={USA:[78,70],'Čína':[322,70],Evropa:[200,214]};
+  const defs=mk('defs',{},svg),mr=mk('marker',{id:'ah2',viewBox:'0 0 10 10',refX:'7',refY:'5',markerWidth:'5',markerHeight:'5',orient:'auto-start-reverse'},defs);
+  mk('path',{d:'M0 0L10 5L0 10z',class:'ah2'},mr);
+  const arr=mk('g',{},svg),C={},T={};
+  for(const k in RG){const [x,y]=RG[k];C[k]=mk('circle',{cx:x,cy:y,r:42},svg);T[k]=mk('text',{x,y:y+5,'text-anchor':'middle'},svg);T[k].textContent=k;}
+  const ID=[
+    {k:'Transformer',f:'USA',to:['Čína','Evropa'],t:'Google, 2017. Základ všech dnešních LLM. Raschka se ptá, zda by i on dnes nespadal mezi „algoritmická tajemství“.'},
+    {k:'GQA',f:'USA',to:['Evropa'],t:'Grouped-query attention od Googlu. Převzal ji mimo jiné Mistral 7B.'},
+    {k:'RoPE',f:'Čína',to:['USA','Evropa'],t:'Rotační poziční embeddingy z práce RoFormer. Používají je americké modely i Mistral 7B.'},
+    {k:'GRPO',f:'Čína',to:['USA'],t:'Metoda posilovaného učení z DeepSeekMath, proslavená modelem DeepSeek-R1. Převzaly ji i americké modely.'},
+    {k:'MLA',f:'Čína',to:['USA','Evropa'],t:'Multi-head latent attention z DeepSeek-V2. Použil ji AMD v Instella-MoE, v říjnu ji přinesl i Mistral Large 4.'},
+    {k:'RMSNorm',f:'Evropa',to:['USA'],t:'Zhang a Sennrich, 2019, Edinburgh a Curych. Použila ji původní LLaMA.'},
+    {k:'DeltaNet',f:'Evropa',to:['Čína'],t:'Schlag, Irie a Schmidhuber, IDSIA, 2021. Gated DeltaNet (Yang a kol.) k ní přidal útlumovou bránu z Mamba-2. Qwen3-Next ji má v 36 ze 48 vrstev, Qwen4 ve 30 ze 40.'}];
+  const up=seg($('idSeg'),ID.map(i=>i.k),'idea',()=>R.idea());
+  R.idea=()=>{up();const it=ID[S.idea];arr.innerHTML='';
+    for(const k in C){C[k].setAttribute('class',k===it.f?'src':(it.to.includes(k)?'dst':''));T[k].setAttribute('class',k===it.f?'src':'');}
+    it.to.forEach(t=>{const [x1,y1]=RG[it.f],[x2,y2]=RG[t],dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+      const sx=x1+ux*46,sy=y1+uy*46,ex=x2-ux*52,ey=y2-uy*52,mx=(sx+ex)/2-uy*24,my=(sy+ey)/2+ux*24;
+      mk('path',{d:`M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`,class:'fa','marker-end':'url(#ah2)'},arr);});
+    $('idT').innerHTML=`<b>${it.k}</b><br>${it.f} → ${it.to.join(', ')}<br><br>${it.t}`;};
+}catch(e){console.error(e)}
+
+/* harness */
+try{
+  const SC=[
+    {n:'Měření AA',k:46.55,d:40.64,note:'Intelligence Index v5.0.2. Kimi K3.1 Pro: 3,68 $ a 72 tis. výstupních tokenů na úlohu. DeepSeek V4.1 Flash: 0,86 $ a 208 tis. tokenů.'},
+    {n:'Skóre TB od DeepSeeku',k:46.55,d:43.85,note:'Do indexu se dosadí výsledky Terminal-Bench, které naměřil sám DeepSeek; TB-Science má v indexu váhu 15 %, TB 4.1 10 %. Není to horní mez, harness mohl ovlivnit i další testy. Pro srovnání FrontierCode-AA 2.0: 28,40 % v harnessu AA, 29,49 % v harnessu DeepSeeku.'},
+    {n:'Horní mez',k:46.55,d:46.8,note:'Kdyby se vyřešila všechna selhání na limitu kontextu, TB-Science by vyšel asi na 71 % a DeepSeek na zhruba 46,8 bodu. Raschka to bere jako horní mez, ne jako realistický výsledek.'},
+    {n:'Coding Agent Index',k:48.64,d:48.99,ex:[['Claude Fable 5.2',58.47],['GPT-6.3 Astra',55.29]],note:'Coding Agent Index v2.1, každý model ve svém nativním harnessu; oba se zaokrouhlí na 49. DeepSeek vede ve SWE-Atlas-QnA-AA (63 % proti 57 %) a ve FrontierCode-AA 2.0 (29 % proti 22 %), Kimi v Terminal-Bench 4.1 (67 % proti 54 %). Cena na úlohu 0,43 $ proti 2,94 $. Index nezahrnuje TB-Science, kde DeepSeeku nejčastěji docházel kontext.'}];
+  const up=seg($('scSeg'),SC.map(s=>s.n),'scen',()=>R.sc());
+  const row=(n,v,c)=>`<div class="r"><span>${n}</span><div class="t"><i class="${c}" style="width:${v/60*100}%"></i></div><b>${nf(v,2)}</b></div>`;
+  R.sc=()=>{up();const s=SC[S.scen],g=s.k-s.d;
+    $('scRows').innerHTML=row('Kimi K3.1 Pro',s.k,'')+row('DeepSeek V4.1 Flash',s.d,'x')+(s.ex||[]).map(([n,v])=>row(n,v,'g')).join('');
+    $('scV').textContent=g>0?`Kimi vede o ${nf(g,2)} bodu`:`DeepSeek vede o ${nf(-g,2)} bodu`;
+    $('gapNum').textContent=(g>0?'+':'−')+nf(Math.abs(g),2);$('scNote').textContent=s.note;};
+}catch(e){console.error(e)}
+
+/* kvíz */
+try{
+  const QZ=[
+    {q:'Inkling 2 Mini pouští vrstvy 7–18 třikrát. Kolik aplikací vrstev udělá na jeden token?',o:['24','36','48','72'],a:2,e:'6 vrstev před smyčkou, 3 × 12 ve smyčce a 6 za ní dává 48.'},
+    {q:'Co smyčka ušetří oproti modelu se stejným počtem vrstev navíc?',o:['Výpočet na token','Unikátní váhy v paměti','Čas generování'],a:1,e:'Výpočet na token je stejný, smyčka ale znovu používá tytéž váhy, takže jich v paměti drží méně.'},
+    {q:'Proč se Gated DeltaNet míchá s plnou nebo řídkou pozorností?',o:['Zhuštěný stav špatně vybavuje přesná místa z historie','DeltaNet nejde trénovat na GPU','Plná pozornost šetří paměť'],a:0,e:'Pevný stav šetří paměť, ale ztrácí detaily. Několik vrstev plné nebo řídké pozornosti je doplní.'},
+    {q:'Co dělá lazy mód u Qwen4?',o:['Nechává n-gramovou tabulku na SSD','Vypíná polovinu expertů','Zkracuje kontext na 512 tokenů'],a:0,e:'Špička RAM klesne z 32,5 na 10,9 GiB a generování se zpomalí jen o 3,5 až 5 %.'},
+    {q:'Proč se náskok Kimi nad DeepSeekem zmenšil z 5,91 na 2,70 bodu?',o:['DeepSeek vydal novou architekturu','Do indexu se dosadila skóre Terminal-Bench, která DeepSeek naměřil ve vlastním harnessu','AA změnilo váhy všech testů'],a:1,e:'Harness AA nekomprimuje kontext a DeepSeek v něm často narážel na strop 1 mil. tokenů.'}];
+  $('quiz').innerHTML=QZ.map((z,i)=>`<fieldset class="qz" data-i="${i}"><legend>${z.q}</legend><div class="opts">${z.o.map((o,j)=>`<button type="button" data-j="${j}">${o}</button>`).join('')}</div><p class="ex" hidden></p></fieldset>`).join('');
+  $('quiz').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.closest('fieldset').dataset.i;if(S.q[i]!=null)return;S.q[i]=+b.dataset.j;R.quiz();});
+  $('qReset').addEventListener('click',()=>{S.q={};R.quiz();});
+  R.quiz=()=>{let sc=0;
+    document.querySelectorAll('#quiz fieldset').forEach((f,i)=>{const z=QZ[i],a=S.q[i],done=a!=null,ex=f.querySelector('.ex');
+      if(done&&a===z.a)sc++;
+      f.querySelectorAll('button').forEach((b,j)=>{b.disabled=done;b.classList.toggle('ok',done&&j===z.a);b.classList.toggle('bad',done&&j===a&&a!==z.a);});
+      ex.hidden=!done;ex.textContent=done?(a===z.a?'Správně. ':'Ne tak docela. ')+z.e:'';});
+    $('qScore').textContent=`${sc}/${QZ.length}`;};
+}catch(e){console.error(e)}
+
+const start=d=>{if(d&&typeof d==='object')Object.assign(S,d);for(const k in R){try{R[k]()}catch(e){console.error(e)}}};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>S);
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>

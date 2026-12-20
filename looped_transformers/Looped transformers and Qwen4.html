@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looped transformers and Qwen4</title>
+<meta name="claude:search" content="An explorable explainer on looped transformers, hybrid attention, Qwen4 on the DGX Spark and the gap between open-weight and proprietary models. The reader switches the number of passes through the layers, watches an animated token, compares layer layouts, memory, benchmarks and harnesses, and finishes with a quiz. A white page in a Swiss-timetable style with black and signal red. Based on a December LLM research roundup.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--red:light-dark(#e4002b,#ff3b5c);--grey:light-dark(#6a6a6a,#a3a3a3);--soft:light-dark(#f3f3f3,#1a1a1a);--mute:light-dark(#d9d9d9,#3a3a3a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0 0 .45em;letter-spacing:-.01em}
+h1{font-size:clamp(38px,5.4vw,52px)}h2{font-size:clamp(32px,3.8vw,44px)}h3{font-size:23px;margin-top:1.8em}
+p{margin:0 0 1em;max-width:66ch}a{color:inherit;text-decoration-color:var(--red);text-underline-offset:3px}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.sec{border-top:6px solid var(--ink)}.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 48px;max-width:1240px;margin:0 auto}@media(min-width:900px){.grid{grid-template-columns:250px minmax(0,1fr)}}
+.num b{display:block;font-size:clamp(50px,5.6vw,76px);font-stretch:100%;font-weight:800;line-height:.95;letter-spacing:-.03em}.num span{display:block;color:var(--grey);font-size:15px;margin-top:8px;max-width:22ch}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}.seg button,.btn{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:transparent;color:inherit;font:600 16px Archivo,system-ui,sans-serif;cursor:pointer;border-radius:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}input[type=range]{width:100%;accent-color:var(--red);height:44px;margin:0}
+.box{background:var(--soft);padding:clamp(16px,2.5vw,28px);margin:8px 0 22px}.lab{font-size:15px;color:var(--grey);margin:0 0 6px;font-weight:600}.note{font-size:14px;color:var(--grey);margin:12px 0 0}.take{font-weight:700;font-size:18px}
+.rows{display:grid;gap:10px}.r{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 6.5em;gap:4px 12px;align-items:center;font-size:15px}.r b{text-align:end;font-variant-numeric:tabular-nums}.t{height:22px;background:var(--mute);display:flex;gap:2px}.t i{display:block;height:100%;background:var(--ink)}.t i.x{background:var(--red)}.t i.g{background:var(--grey)}.r.dim{opacity:.4}
+@media(max-width:600px){.r{grid-template-columns:minmax(0,1fr) auto}.r .t{grid-column:1/-1;order:3}}
+.scroll{overflow-x:auto}.scroll a{flex:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:8px solid var(--ink);background:var(--bg);border-bottom:1px solid var(--mute)}
+.nw{max-width:calc(1240px + 10vw);margin:0 auto;display:flex;gap:18px;align-items:center;padding:0 max(5vw,16px)}
+.brand{font-weight:800;font-stretch:112%;text-decoration:none;flex:none;padding:12px 0}
+.links{display:flex;gap:2px}.links a{padding:12px 9px;text-decoration:none;font-size:15px;font-weight:600;color:var(--grey);white-space:nowrap}.links a:hover{color:var(--ink)}
+@media(min-width:900px){.top{position:sticky;top:0;z-index:5}}
+</style>
+<nav class="top" aria-label="Sections">
+  <div class="nw">
+    <a class="brand" href="#top">Loops and Qwen4</a>
+    <div class="scroll links">
+      <a href="#depth">Layers vs. passes</a><a href="#axes">Two axes of compute</a><a href="#attention">Hybrid attention</a><a href="#qwen4">Qwen4</a><a href="#pretraining">Pre-training</a><a href="#gap">The gap</a><a href="#harness">Harness</a><a href="#quiz-sec">Quiz</a><a href="#source">Source</a>
+    </div>
+  </div>
+</nav>
+
+<style>
+.hg{max-width:1240px;margin:0 auto;display:grid;gap:18px 56px;grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "f" "c"}
+@media(min-width:900px){.hg{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);grid-template-areas:"t f" "c f";grid-template-rows:auto 1fr}}
+.ht{grid-area:t}.hc{grid-area:c}.hf{grid-area:f;margin:0}
+.kick{font-weight:600;color:var(--grey);font-size:15px;margin-bottom:14px}.lede{font-size:19px}
+.ro{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;margin:4px 0 18px}.ro div{background:var(--soft);padding:12px 14px}
+.ro b{display:block;font-size:clamp(28px,3.4vw,40px);font-stretch:118%;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}.ro span{font-size:14px;color:var(--grey)}
+.hrow{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.hrow .seg{margin:0}
+#lat .r.sel{font-weight:700}#lat .r:not(.sel){opacity:.45}
+#loop{width:100%;height:auto;max-height:640px;display:block}
+#loop .L{fill:var(--soft);stroke:var(--ink);stroke-width:1.5}#loop .m{stroke:var(--red);stroke-width:2}
+#loop .v{fill:var(--ink);fill-opacity:.32}#loop .v2{fill-opacity:.64}#loop .v3{fill-opacity:1}#loop .on{fill:var(--red);fill-opacity:1}
+#loop text{fill:var(--grey);font:600 13px Archivo,system-ui,sans-serif}#loop .rt{fill:var(--red)}#loop .out{fill:var(--ink)}
+#loop .lp{fill:none;stroke:var(--red);stroke-width:3}#loop .br{stroke:var(--red);stroke-width:2}#loop .ah{fill:var(--red)}#loop .dot{fill:var(--red)}
+#loop .bd{fill:var(--red);font-size:28px;font-weight:800}
+.hf figcaption{font-size:14px;color:var(--grey);margin-top:8px}
+</style>
+<header class="band" id="top">
+  <div class="hg">
+    <div class="ht">
+      <p class="kick">An explorable explainer of Sebastian Raschka's December LLM research roundup (Ahead of AI, Dec 19, 2026)</p>
+      <h1>Same layers, more passes</h1>
+      <p class="lede">A looped transformer sends each token through the same layers several times. It gains depth without adding a single new weight, and pays for it in time. Try it on Inkling 2 Mini from Thinking Machines.</p>
+    </div>
+    <figure class="hf">
+      <svg id="loop" viewBox="0 0 380 552" role="img" aria-label="A column of the 24 layers of Inkling 2 Mini. Layers 7 to 18 are outlined in red, and a loop arrow sends the token from layer 18 back into layer 7."></svg>
+      <figcaption>Inkling 2 Mini (base checkpoint): 24 layers, MoE with 8 of 128 experts per token, hybrid local/global attention, 26.4B parameters in total. In NVFP4/MXFP8 the checkpoint is about 20&nbsp;GB and runs on a DGX Spark.</figcaption>
+    </figure>
+    <div class="hc">
+      <p class="lab" id="passLab">How many times does the token pass through the middle twelve layers?</p>
+      <div class="hrow">
+        <div class="seg" id="passSeg" role="group" aria-labelledby="passLab"></div>
+        <button class="btn" type="button" id="replay">Send the token again</button>
+      </div>
+      <div class="ro" aria-live="polite">
+        <div><b id="roL">48</b><span>layer applications per token</span></div>
+        <div><b id="roP">5.4B</b><span>active parameters</span></div>
+        <div><b id="roT">37.8 tok/s</b><span>generation on a DGX Spark</span></div>
+        <div><b id="roM">26.4 ms</b><span>per token</span></div>
+      </div>
+      <div class="rows" id="lat"></div>
+      <p class="note">Each extra pass adds roughly 5.8–5.9&nbsp;ms, so the slowdown grows almost linearly. Measured with vLLM 0.35.0: 4,096-token prompt, 128 generated tokens, median of 5 runs. Active parameters: 3.4B for one pass plus about 1.0B per extra loop.</p>
+    </div>
+  </div>
+</header>
+
+<style>
+.cm{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.cm h4{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.cm h4 span{color:var(--red)}
+.cells{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:3px}
+.cells i{font-style:normal;font-size:13px;text-align:center;line-height:30px;background:var(--ink);color:var(--bg);font-variant-numeric:tabular-nums}
+.cells i.rep{background:var(--red);color:#fff}.cells i.g{background:transparent;color:var(--grey);outline:2px dashed var(--mute);outline-offset:-2px}
+.res .r{grid-template-columns:minmax(0,12em) minmax(0,1fr) 5.5em}
+.who{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--grey);margin:0 0 10px}.who i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;background:var(--ink)}.who i.x{background:var(--red)}
+.qa{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr);gap:4px 12px;font-size:15px;padding-top:8px;border-top:1px solid var(--mute)}
+@media(max-width:600px){.qa{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band sec" id="depth">
+  <div class="grid">
+    <aside class="num"><b>12×2</b><span>looped layers against 24 regular ones, at equal compute</span></aside>
+    <div>
+      <h2>A loop gives no more than the same number of extra layers</h2>
+      <p>Raschka points out an inconvenient truth: looping by itself adds no more latent reasoning than the same number of extra layers would. Nanbeige4.2-3B runs its 22 blocks twice, so per token it does the same work as a hypothetical 44-block model. The difference is not how much compute gets done, but how many distinct weights do it. Switch what we count:</p>
+      <div class="box">
+        <div class="seg" id="hvSeg" role="group" aria-label="What we count"></div>
+        <div class="cm">
+          <div><h4>Looped model, 12 layers twice <span id="nLoop"></span></h4><div class="cells" id="cLoop"></div></div>
+          <div><h4>Regular model, 24 layers <span id="nReg"></span></h4><div class="cells" id="cReg"></div></div>
+        </div>
+        <p class="note" id="hvTxt" aria-live="polite"></p>
+      </div>
+      <p>What does that do to results? Saunshi et al. (ICLR 2025) compared exactly this pair: a 12-layer model looped twice against a regular 24-layer model at the same compute.</p>
+      <div class="box res">
+        <div class="who"><span><i class="x"></i>looped 12×2</span><span><i></i>regular 24</span></div>
+        <div class="rows">
+          <div class="r"><span>Math word problems</span><div class="t"><i class="x" style="width:34.3%"></i></div><b>34.3%</b></div>
+          <div class="r"><span></span><div class="t"><i style="width:29.3%"></i></div><b>29.3%</b></div>
+          <div class="r"><span>Reasoning primitives</span><div class="t"><i class="x" style="width:51.2%"></i></div><b>51.2%</b></div>
+          <div class="r"><span></span><div class="t"><i style="width:47.5%"></i></div><b>47.5%</b></div>
+          <div class="qa"><span>Factual knowledge (closed-book QA)</span><span>the regular model is better</span></div>
+          <div class="qa"><span>Validation perplexity</span><span>the regular model is better, yet the looped one still wins at math</span></div>
+        </div>
+      </div>
+      <p class="take">Looping changes the ratio of weights to compute. Recalling facts needs mostly distinct weights; building up a multi-step solution benefits from reusing the same ones.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.axw{display:grid;grid-template-columns:minmax(0,1fr) 8.8em;gap:4px 10px;max-width:640px}
+#axHead{display:grid;gap:2px;font-size:13px;color:var(--grey);font-weight:600}#axHead span{border-bottom:2px solid var(--grey);padding-bottom:2px}#axHead span:last-child{border-color:var(--ink);color:var(--ink)}
+#ax{display:grid;gap:2px}#ax i{height:11px;background:var(--ink)}#ax i.t{background:var(--grey)}#ax i.x{background:var(--red)}#ax i.t.x{opacity:.55}
+#axSide{display:flex;flex-direction:column-reverse;gap:2px;font-size:13px;line-height:1.25}#axSide span{border-left:3px solid var(--ink);padding-left:7px;display:flex;align-items:center}#axSide span.x{border-color:var(--red);color:var(--red)}
+.ro3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin-top:16px}.ro3 div{background:var(--bg);padding:10px 12px}.ro3 b{display:block;font-size:clamp(22px,3vw,32px);font-stretch:118%;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}.ro3 span{font-size:13px;color:var(--grey)}
+</style>
+<section class="band sec" id="axes">
+  <div class="grid">
+    <aside class="num"><b>2</b><span>axes along which a model can add compute</span></aside>
+    <div>
+      <h2>A model can think wide or deep</h2>
+      <p>Chain of thought (CoT) adds compute in width: the model writes more tokens, and each one passes through the whole network. Looping adds compute in depth: each token passes through the network several times, but nothing extra gets written. Each cell of the grid is one layer applied to one token.</p>
+      <div class="box">
+        <div class="seg" id="cotSeg" role="group" aria-label="Chain of thought"></div>
+        <div class="seg" id="opSeg" role="group" aria-label="Number of passes"></div>
+        <div class="axw">
+          <div id="axHead"></div><div></div>
+          <div id="ax" role="img" aria-label="Grid of tokens and layers"></div><div id="axSide"></div>
+        </div>
+        <div class="ro3" aria-live="polite">
+          <div><b id="axTok"></b><span>tokens written</span></div>
+          <div><b id="axL"></b><span>layer applications in total</span></div>
+          <div><b id="axMs"></b><span>generation time on a DGX Spark</span></div>
+        </div>
+        <p class="note">A sketch, not a measurement: 4 answer tokens, 12 reasoning tokens, one grid row is 3 layers. Time is the token count times the measured ms per token from the top of the page.</p>
+      </div>
+      <p>Why this matters now: in its December Alignment Risk Update, Anthropic shows Model 7 scoring above trend on synthetic reasoning tasks without chain of thought. The axis uses Anthropic's own index with no labeled scale, and Raschka notes the chart can't tell you whether Model 7 is looped, nor that it is a breakthrough. GPT-6 Astra does have a looped architecture. Epoch AI data on OTIS Mock AIME show it does best when it combines latent computation with chain of thought.</p>
+      <p class="take">Raschka's call for 2027: more architectures will adopt looping. Chain of thought will stay, just more token-efficient.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+#strip{display:flex;gap:2px;margin:6px 0 10px}#strip i{flex:1;height:60px;background:var(--grey)}#strip i.f{background:var(--ink)}#strip i.q{background:var(--red)}
+#stripKey{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:15px;margin-bottom:14px}#stripKey i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;background:var(--grey)}#stripKey i.f{background:var(--ink)}#stripKey i.q{background:var(--red)}
+.ctxrow{display:flex;justify-content:space-between;gap:10px;font-size:15px;font-weight:600}
+.o{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,38%);gap:2px 16px;padding:9px 0;border-top:1px solid var(--mute);transition:opacity .2s}
+.o b{display:block}.o small{color:var(--grey);font-size:14px;display:block}.o .t{align-self:center;height:16px}.o.dim{opacity:.25}
+@media(max-width:600px){.o{grid-template-columns:minmax(0,1fr)}}
+.ohead{display:flex;justify-content:space-between;font-size:13px;color:var(--grey)}
+</style>
+<section class="band sec" id="attention">
+  <div class="grid">
+    <aside class="num"><b>30/40</b><span>of Qwen4's layers are Gated DeltaNet</span></aside>
+    <div>
+      <h2>Full attention is giving way to hybrids</h2>
+      <p>In 2025, a large share of open models used full attention in every layer. In the first half of 2026 the weight shifted to hybrids that keep full attention in only some layers. In the second half it is roughly a 50/50 split between such hybrids and models with no full attention at all.</p>
+      <p>The savings come in two forms. Sparse attention reads only a selected subset of tokens, which saves compute. Recurrent layers such as Gated DeltaNet keep a fixed-size state, which saves memory. A compressed state is bad at recalling exact positions in the history, though, so these layers get mixed with full or sparse attention.</p>
+      <div class="box">
+        <div class="seg" id="mdSeg" role="group" aria-label="Model"></div>
+        <div id="strip" role="img" aria-label="Strip of the model's layers"></div>
+        <div id="stripKey" aria-live="polite"></div>
+        <div class="ctxrow"><label for="ctx">Context length</label><span id="ctxV"></span></div>
+        <input type="range" id="ctx" min="0" max="4" step="1" value="2">
+        <div class="rows" style="margin-top:8px">
+          <div class="r"><span>Memory for context</span><div class="t"><i id="bMem"></i></div><b id="vMem"></b></div>
+          <div class="r"><span>Attention compute per new token</span><div class="t"><i class="x" id="bCmp"></i></div><b id="vCmp"></b></div>
+        </div>
+        <p class="note">Illustrative model, not a measurement: 100% is an equally deep model with full attention in every layer. We count the DeltaNet state as 1,024 tokens; the sparse layer keeps the whole cache and reads 2,048 tokens from it. The article describes neither the QSA mechanism nor the layer order, so the strip is schematic.</p>
+      </div>
+
+      <h3>October's ten open architectures</h3>
+      <p>Ten open models released in October 2026 show how varied today's mix is. Pick a mechanism:</p>
+      <div class="seg" id="octSeg" role="group" aria-label="Mechanism"></div>
+      <div class="ohead"><span>model and its attention</span><span>size, log scale up to 1T</span></div>
+      <div id="oct"></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.dev{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+@media(min-width:700px){.dev{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr)}}
+.slot{border:2px solid var(--ink);padding:12px;background:var(--bg)}
+.slot h4{margin:0 0 8px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+.ram{height:54px;background:var(--mute);display:flex;gap:2px}.ram i{display:flex;align-items:center;padding:0 8px;font:600 13px Archivo,sans-serif;font-style:normal;color:var(--bg);background:var(--ink);overflow:hidden;white-space:nowrap;transition:width .35s}.ram i.x{background:var(--red);color:#fff}
+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--grey);margin-top:4px}
+.ssd{min-height:54px;display:flex;align-items:center;font-size:14px;color:var(--grey)}.ssd i{font-style:normal;background:var(--red);color:#fff;padding:8px 10px;font-weight:600}
+.peak{font-size:clamp(30px,4vw,46px);font-weight:800;font-stretch:118%;line-height:1;margin:14px 0 2px;font-variant-numeric:tabular-nums}
+#spd .r{grid-template-columns:minmax(0,12em) minmax(0,1fr) 8.5em}#spd .r.sel{font-weight:700}#spd .r:not(.sel){opacity:.45}
+</style>
+<section class="band sec" id="qwen4">
+  <div class="grid">
+    <aside class="num"><b>4.8×</b><span>faster generation than the dense Qwen3.8-27B on a DGX Spark</span></aside>
+    <div>
+      <h2>Qwen4 fits on a desk, and in lazy mode in 11&nbsp;GiB</h2>
+      <p>Qwen4-35B-A3B builds on Qwen3.6-35B-A3B: Gated DeltaNet in 30 of 40 layers. In the other ten it replaces full gated attention with Qwen Sparse Attention (QSA), which Qwen first used in the 125B Qwen3.8-Flash-Next. The 35B in the name is a little misleading: the model also uses a 20B n-gram embedding table, and per the article the core model plus embeddings comes to about 55B parameters.</p>
+      <div class="box">
+        <div class="seg" id="cfSeg" role="group" aria-label="Configuration"></div>
+        <div class="dev">
+          <div class="slot"><h4><span>DGX Spark memory</span><span>peak RAM</span></h4><div class="ram" id="ram"></div><div class="ticks"><span>0</span><span>10</span><span>20</span><span>30</span><span>40 GiB</span></div><div class="peak" id="peak"></div></div>
+          <div class="slot"><h4><span>SSD</span></h4><div class="ssd" id="ssd"></div></div>
+        </div>
+        <p class="note" id="cfNote" aria-live="polite"></p>
+        <p class="lab" style="margin-top:18px">Token generation</p>
+        <div class="rows" id="spd"></div>
+        <p class="note">llama.cpp, 8K context, Q4_K_M quantization. Prompt processing is 2.5× faster on Qwen4 than on Qwen3.8-27B.</p>
+      </div>
+      <p class="take">Raschka sees it as a possible daily driver for local work.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.pw{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:center}
+@media(min-width:760px){.pw{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}}
+#curve{width:100%;height:auto;display:block}#curve text{fill:var(--grey);font:600 13px Archivo,sans-serif}#curve .ax{stroke:var(--grey);stroke-width:1}#curve .cv{fill:none;stroke:var(--ink);stroke-width:2.5}#curve .gd{stroke:var(--red);stroke-dasharray:4 4}#curve .pt{fill:var(--red)}
+</style>
+<section class="band sec" id="pretraining">
+  <div class="grid">
+    <aside class="num"><b>2.3</b><span>loss when the model gives the right word 10%</span></aside>
+    <div>
+      <h2>Pre-training isn't plateauing, it just stopped being exciting</h2>
+      <p>OpenAI published a chart of its base models' log-perplexity over time, and the curve keeps falling. Raschka reads it as pre-training not plateauing, just being boring. It still supplies the knowledge that reinforcement learning with verifiable rewards (RLVR) and harnesses build on, and the big labs will keep investing in it. He'd like to see the same chart with training compute (FLOPs) on the x-axis.</p>
+      <div class="box">
+        <div class="pw">
+          <div>
+            <p>The model is completing “For dessert I'll have some…” and gives the word “chocolate” a probability of:</p>
+            <div class="ctxrow"><label for="pp">Probability of the correct token</label><span id="ppV"></span></div>
+            <input type="range" id="pp" min="1" max="99" step="1" value="10">
+            <div class="ro3" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+              <div><b id="lossV"></b><span>loss, −ln p</span></div>
+              <div><b id="pplV"></b><span>perplexity, e to the loss</span></div>
+            </div>
+            <p class="note">A perplexity of 10 means the model is about as unsure as if it were choosing among 10 equally likely words.</p>
+          </div>
+          <svg id="curve" viewBox="0 0 400 215" role="img" aria-label="Curve of the loss, minus the log of p, with the chosen point marked"></svg>
+        </div>
+      </div>
+      <p>A second chart (Dec 8) plots base-model loss on code against post-trained models' scores on the AA Progress Index v1, which uses a log-odds scale. The loss barely separates GPT-4o from o1-preview, but the index pulls them far apart, and that is post-training's work. Raschka still thinks pre-training drives much of the steep overall trend. He proposes an experiment: take the GPT-4o base and apply later post-training to it.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+#lagRows .r.sel{font-weight:700}@media(max-width:600px){.axr>div{grid-column:1/-1;order:3}.axr>span{display:none}}
+.big{font-size:clamp(44px,6vw,72px);font-weight:800;font-stretch:125%;line-height:1;font-variant-numeric:tabular-nums}
+.bigrow .big{font-size:clamp(44px,6vw,72px);color:var(--ink)}.bigrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:6px}.bigrow span{color:var(--grey);font-size:15px}
+.fw{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:center}
+@media(min-width:760px){.fw{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+#flow{width:100%;height:auto;display:block;max-width:460px}
+#flow circle{fill:var(--bg);stroke:var(--ink);stroke-width:2}#flow circle.src{fill:var(--red);stroke:var(--red)}#flow circle.dst{stroke:var(--red);stroke-width:4}
+#flow text{fill:var(--ink);font:800 16px Archivo,sans-serif;font-stretch:112%}#flow text.src{fill:#fff}
+#flow .fa{fill:none;stroke:var(--red);stroke-width:3.5}#flow .ah2{fill:var(--red)}
+#idT b{font-size:20px;font-stretch:112%}
+</style>
+<section class="band sec" id="gap">
+  <div class="grid">
+    <aside class="num"><b>106</b><span>days the proprietary frontier was ahead, as of Dec 16, 2026</span></aside>
+    <div>
+      <h2>Open models trail by two to six months</h2>
+      <p>The method: take the day an open model's weights were released and find the first public proprietary model with the same score on the AA Progress Index v1. The number of days between them is the gap. Until a better open model comes out, the current leader's gap grows by one day every day.</p>
+      <div class="box">
+        <div class="bigrow"><span class="big" id="lagBig"></span><span>days behind the proprietary frontier, as of <b id="dayV"></b></span></div>
+        <label class="lab" for="day" style="display:block">Move the date from Kimi K3.1 Pro's release</label>
+        <input type="range" id="day" min="0" max="42" step="1" value="42">
+        <div class="seg" id="daySeg" role="group" aria-label="Jump to date" style="margin-top:6px"></div>
+        <div class="rows" id="lagRows"></div>
+        <p class="note">The first proprietary model to match Kimi K3.1 Pro's score was Claude Fable 5.1 (Progress Index 337). By this measure the US and Chinese leaders are about 3 months apart; private labs may hold back more than they show. Amazon Ergo (1.1T parameters, 55B active) became the top US open-weight model on the AA Intelligence Index.</p>
+      </div>
+
+      <h3>Ideas travel in every direction</h3>
+      <p>Raschka argues that US and Chinese open-weight models improve each other, and that proprietary models benefit from open work too. Tap an idea to see where it came from and who adopted it.</p>
+      <div class="seg" id="idSeg" role="group" aria-label="Idea"></div>
+      <div class="box fw">
+        <svg id="flow" viewBox="0 0 400 270" role="img" aria-label="Three regions, the USA, China and Europe, with arrows for the chosen idea"></svg>
+        <p id="idT" aria-live="polite" style="margin:0"></p>
+      </div>
+      <p>From Europe, Raschka has so far found two examples flowing the other way, RMSNorm and DeltaNet, and asks readers for a third. In the debate over whether to protect “algorithmic secrets” alongside weights, as Dario Amodei proposes, he asks whether the 2017 Transformer would have counted as one. He warns that labs sharing less could look like pulling up the ladder behind them.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.tb{height:34px;display:flex;gap:2px;background:var(--mute)}.tb i{display:flex;align-items:center;padding:0 8px;font:600 13px Archivo,sans-serif;font-style:normal;white-space:nowrap;overflow:hidden}.tb i.x{background:var(--red);color:#fff}.tb i.g{background:var(--grey);color:var(--bg)}
+#scV{font-size:22px;font-weight:800;font-stretch:112%;margin:14px 0 0}
+</style>
+<section class="band sec" id="harness">
+  <div class="grid">
+    <aside class="num"><b id="gapNum">+5.91</b><span>points Kimi K3.1 Pro leads DeepSeek by (minus means DeepSeek leads)</span></aside>
+    <div>
+      <h2>A leaderboard measures the model and the harness it runs in</h2>
+      <p>On the Intelligence Index v5.0.2 from Artificial Analysis (AA), Kimi K3.1 Pro leads with 46.6 points at $3.68 per task, ahead of DeepSeek V4.1 Flash with 40.6 points at $0.86. DeepSeek climbed from 32.4 points since its 1017 version without an architecture change, but it writes about 208k output tokens per task, roughly three times Kimi's 72k. That is where it gets interesting.</p>
+      <p>AA runs Terminal-Bench 4.1 and TB-Science in mini-swe-agent, which does no context compaction. On TB-Science, DeepSeek used about 650k tokens per task:</p>
+      <div class="box">
+        <p class="lab">DeepSeek's attempts on TB-Science</p>
+        <div class="tb"><i class="x" style="width:41%">41% hit the 1M-token limit</i></div>
+        <p class="note" style="margin-bottom:14px">Attempts that hit the limit counted as failures.</p>
+        <div class="rows">
+          <div class="r"><span>Success rate in AA's harness (mini-swe-agent)</span><div class="t"><i style="width:30%"></i></div><b>≈&nbsp;30%</b></div>
+          <div class="r"><span>Success rate per DeepSeek (Claude Code, compacts context)</span><div class="t"><i class="x" style="width:46.5%"></i></div><b>46.5%</b></div>
+        </div>
+      </div>
+      <p>What happens to the ranking when you swap the harness? Raschka's recalculations:</p>
+      <div class="box">
+        <div class="seg" id="scSeg" role="group" aria-label="Scenario"></div>
+        <div class="rows" id="scRows"></div>
+        <p id="scV" aria-live="polite"></p>
+        <p class="note" id="scNote"></p>
+      </div>
+      <p class="take">A leaderboard number measures a model-and-harness pair. For models that “talk” a lot, whether the harness can compact context also decides the result.</p>
+    </div>
+  </div>
+</section>
+
+<style>
+.sum{display:grid;gap:3px;grid-template-columns:minmax(0,1fr);margin:0 0 28px;padding:0;list-style:none}
+@media(min-width:760px){.sum{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sum li{background:var(--soft);padding:14px 16px}.sum b{display:block;font-stretch:112%}
+.qz{border:0;border-top:2px solid var(--ink);padding:14px 0 6px;margin:0}.qz legend{font-weight:700;font-size:18px;padding:0;float:left;width:100%;margin-bottom:10px}
+.opts{clear:both;display:flex;flex-wrap:wrap;gap:8px}.opts button{min-height:44px;padding:8px 14px;border:2px solid var(--ink);background:transparent;color:inherit;font:500 16px Archivo,sans-serif;text-align:start;cursor:pointer}
+.opts button:disabled{cursor:default;opacity:.5}.opts button.ok{background:var(--ink);color:var(--bg);opacity:1}.opts button.bad{border-color:var(--red);color:var(--red);opacity:1;text-decoration:line-through}
+.ex{font-size:15px;margin:10px 0 4px}
+</style>
+<section class="band sec" id="quiz-sec">
+  <div class="grid">
+    <aside class="num"><b id="qScore">0/5</b><span>correct answers</span></aside>
+    <div>
+      <h2>Key takeaways</h2>
+      <ul class="sum">
+        <li><b>Looping is depth without new weights.</b>On a DGX Spark, Inkling 2 Mini pays about 5.9&nbsp;ms for each extra pass.</li>
+        <li><b>At equal compute, looping helps reasoning.</b>Regular layers hold factual knowledge better.</li>
+        <li><b>Hybrid attention is the new standard.</b>Recurrent layers save memory, sparse attention saves compute.</li>
+        <li><b>Qwen4 runs locally 4.8× faster than the dense Qwen3.8-27B.</b>Lazy mode cuts peak RAM to 10.9&nbsp;GiB.</li>
+        <li><b>Open models are roughly 2–6 months behind proprietary ones.</b>And leaderboard scores depend on the harness too.</li>
+        <li><b>Learning to code still pays off.</b>Raschka advises understanding code and fundamentals so you can steer agents, while also learning to develop with them.</li>
+      </ul>
+      <h3 style="margin-top:0">Five questions to finish</h3>
+      <div id="quiz"></div>
+      <button class="btn" type="button" id="qReset" style="margin-top:16px">Try again</button>
+    </div>
+  </div>
+</section>
+
+<style>
+.foot{background:var(--ink);color:var(--bg)}.foot p{max-width:80ch}.foot a{color:var(--bg)}
+</style>
+<footer class="band foot" id="source">
+  <div class="grid">
+    <aside class="num"><b>Source</b></aside>
+    <div>
+      <p>Based on Sebastian Raschka's article <a href="https://magazine.sebastianraschka.com/p/roundup-looped-transformers-qwen4">Looped Transformers, Qwen4 on the DGX Spark, and the Open-Weight Gap</a> (Ahead of AI, December 2026 LLM Research Roundup, Dec 19, 2026). The text is paraphrased. Numbers come from the article and the measurements it cites (Artificial Analysis, Epoch AI, the author's own DGX Spark tests). Diagrams marked as illustrative are not measurements.</p>
+      <p>Looped vs. deeper model study: Saunshi et al., ICLR 2025, <a href="https://arxiv.org/abs/2502.17416">arXiv 2502.17416</a>.</p>
+      <p>Left out of this explainer: the article's parts on the LLM memory calculator, the author's personal note and the poll.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const nf=(x,d=1)=>x.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const S={pass:2,hv:0,cot:1,op:1,mdl:2,ctx:2,oct:0,cfg:1,day:42,idea:6,scen:0,p:10,q:{}};
+const R={};
+const seg=(box,labels,key,cb)=>{
+  box.innerHTML=labels.map((l,i)=>`<button type="button" data-i="${i}">${l}</button>`).join('');
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[key]=+b.dataset.i;cb();});
+  return ()=>box.querySelectorAll('button').forEach((b,i)=>b.setAttribute('aria-pressed',String(i===S[key])));
+};
+const mk=(tag,attrs,parent)=>{const n=document.createElementNS(NS,tag);for(const k in attrs)n.setAttribute(k,attrs[k]);if(parent)parent.appendChild(n);return n;};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const pct=x=>x<1?nf(x,2)+'%':nf(x,x<10?1:0)+'%';
+
+/* hero: the loop */
+try{
+  const svg=$('loop'),Y=i=>520-i*20,CY=i=>Y(i)+7.5,mid=(CY(7)+CY(18))/2;
+  const defs=mk('defs',{},svg);
+  const mr=mk('marker',{id:'ah',viewBox:'0 0 10 10',refX:'7',refY:'5',markerWidth:'6',markerHeight:'6',orient:'auto-start-reverse'},defs);
+  mk('path',{d:'M0 0L10 5L0 10z',class:'ah'},mr);
+  const rects=[];
+  for(let i=1;i<=24;i++)rects[i]=mk('rect',{x:70,y:Y(i),width:190,height:15,rx:2,class:'L'+(i>=7&&i<=18?' m':'')},svg);
+  [1,6,7,18,19,24].forEach(i=>{mk('text',{x:62,y:CY(i)+4.5,'text-anchor':'end'},svg).textContent=i;});
+  mk('line',{x1:40,x2:40,y1:Y(18),y2:Y(7)+15,class:'br'},svg);
+  mk('text',{x:30,y:mid,'text-anchor':'middle',transform:`rotate(-90 30 ${mid})`,class:'rt'},svg).textContent='shared weights, layers 7–18';
+  const lp=mk('path',{d:`M262 ${CY(18)} C 342 ${CY(18)} 342 ${CY(7)} 268 ${CY(7)}`,class:'lp','marker-end':'url(#ah)'},svg);
+  const bd=mk('text',{x:322,y:mid+10,class:'bd'},svg);
+  const dot=mk('circle',{r:7,cx:0,cy:0,class:'dot',visibility:'hidden'},svg);
+  mk('text',{x:165,y:544,'text-anchor':'middle'},svg).textContent='input token';
+  mk('text',{x:165,y:26,'text-anchor':'middle',class:'out'},svg).textContent='output: next token';
+  const H=[[24,'3.4',68.0,14.7],[36,'≈\u00a04.4',48.6,20.6],[48,'5.4',37.8,26.4]];
+  const PL=['1 pass','2 passes','3 passes'],INC=[14.7,5.9,5.8];
+  $('lat').innerHTML=PL.map((l,i)=>`<div class="r" data-i="${i}"><span>${l}</span><div class="t">${INC.slice(0,i+1).map((v,j)=>`<i class="${j?'x':''}" style="width:${v/28*100}%"></i>`).join('')}</div><b>${nf(H[i][3])}\u00a0ms</b></div>`).join('');
+  let run=0;
+  const visit=r=>{const c=(+r.dataset.c||0)+1;r.dataset.c=c;r.classList.add('v');if(c>1)r.classList.add('v'+Math.min(c,3));};
+  const travel=me=>new Promise(res=>{const len=lp.getTotalLength(),t0=performance.now();const f=now=>{dot.setAttribute('visibility','visible');if(me!==run){dot.setAttribute('visibility','hidden');return res();}const t=Math.min(1,(now-t0)/380),p=lp.getPointAtLength(len*t);dot.setAttribute('cx',p.x);dot.setAttribute('cy',p.y);if(t<1)requestAnimationFrame(f);else{dot.setAttribute('visibility','hidden');res();}};requestAnimationFrame(f);});
+  const play=async()=>{
+    const me=++run,P=S.pass+1,cnt=$('roL');
+    rects.forEach(r=>{if(r){r.classList.remove('v','v2','v3','on');r.dataset.c=0;}});
+    bd.textContent='×'+P;
+    const seq=[];for(let i=1;i<=6;i++)seq.push(i);
+    for(let p=1;p<=P;p++){if(p>1)seq.push(0);for(let i=7;i<=18;i++)seq.push(i);}
+    for(let i=19;i<=24;i++)seq.push(i);
+    if(RM.matches){seq.forEach(s=>s&&visit(rects[s]));cnt.textContent=H[S.pass][0];return;}
+    let n=0,prev=null;
+    for(const s of seq){
+      if(me!==run)return;
+      if(prev){prev.classList.remove('on');visit(prev);prev=null;}
+      if(!s){await travel(me);continue;}
+      rects[s].classList.add('on');prev=rects[s];n++;cnt.textContent=n;
+      await sleep(55);
+    }
+    if(prev&&me===run){prev.classList.remove('on');visit(prev);}
+  };
+  const up=seg($('passSeg'),['1','2','3'],'pass',()=>R.hero());
+  R.hero=()=>{up();const h=H[S.pass];$('roP').textContent=h[1]+'B';$('roT').textContent=nf(h[2])+' tok/s';$('roM').textContent=nf(h[3])+'\u00a0ms';
+    document.querySelectorAll('#lat .r').forEach((r,i)=>r.classList.toggle('sel',i===S.pass));play();};
+  $('replay').addEventListener('click',()=>play());
+}catch(e){console.error(e)}
+
+/* layers vs. passes */
+try{
+  const up=seg($('hvSeg'),['Parameters: weights in memory','Compute: work per token'],'hv',()=>R.depth());
+  const cells=a=>a.map(([t,c])=>`<i class="${c}">${t}</i>`).join('');
+  R.depth=()=>{up();const p=S.hv===0;
+    $('cLoop').innerHTML=cells(Array.from({length:24},(_,k)=>[k%12+1,k>=12?(p?'g':'rep'):'']));
+    $('cReg').innerHTML=cells(Array.from({length:24},(_,k)=>[k+1,'']));
+    $('nLoop').textContent=p?'12 layers of weights':'24 applications';
+    $('nReg').textContent=p?'24 layers of weights':'24 applications';
+    $('hvTxt').textContent=p?'The looped model keeps only half the weights in memory. The second twelve store nothing new; they reuse the first.':'Per token, both models do the same work: 24 layer applications. The looped one does it twice with the same weights.';};
+}catch(e){console.error(e)}
+
+/* two axes of compute */
+try{
+  const uc=seg($('cotSeg'),['Without chain of thought','With chain of thought'],'cot',()=>R.axes());
+  const uo=seg($('opSeg'),['1 pass','2 passes','3 passes'],'op',()=>R.axes());
+  R.axes=()=>{uc();uo();
+    const cols=S.cot?16:4,rows=8+4*S.op,L=24+12*S.op,ms=[14.7,20.6,26.4][S.op],tpl=`repeat(${cols},minmax(0,1fr))`;
+    let h='';for(let r=rows-1;r>=0;r--)for(let c=0;c<cols;c++)h+=`<i class="${S.cot&&c<12?'t':''}${r>=8?' x':''}"></i>`;
+    $('ax').style.gridTemplateColumns=tpl;$('ax').innerHTML=h;
+    $('axHead').style.gridTemplateColumns=tpl;
+    $('axHead').innerHTML=(S.cot?'<span style="grid-column:span 12">12 reasoning tokens</span>':'')+'<span style="grid-column:span 4">answer</span>';
+    $('axSide').innerHTML='<span style="flex:8">base pass, 24 layers</span>'+(S.op?`<span class="x" style="flex:${4*S.op}">extra loops, +${12*S.op} layers</span>`:'');
+    $('axTok').textContent=cols;$('axL').textContent=(cols*L).toLocaleString('en-US');$('axMs').textContent=nf(cols*ms,0)+'\u00a0ms';};
+}catch(e){console.error(e)}
+
+/* hybrid attention */
+try{
+  const MD=[{n:'Full attention',f:40,q:0,d:0},{n:'Qwen3.6-35B-A3B',f:10,q:0,d:30},{n:'Qwen4-35B-A3B',f:0,q:10,d:30},{n:'Qwen3-Next',f:12,q:0,d:36}];
+  const CX=[4096,16384,65536,262144,1048576],CXL=['4K','16K','64K','256K','1M'];
+  const up=seg($('mdSeg'),MD.map(m=>m.n),'mdl',()=>R.att());
+  $('ctx').addEventListener('input',e=>{S.ctx=+e.target.value;R.att();});
+  R.att=()=>{up();const m=MD[S.mdl],L=CX[S.ctx],N=m.f+m.q+m.d,x=m.f?'f':'q';
+    const arr=Array.from({length:N},(_,i)=>!m.d?'f':(i%4===3?x:'d'));
+    $('strip').innerHTML=arr.map(t=>`<i class="${t}"></i>`).join('');
+    $('stripKey').innerHTML=[[m.f,'f','full attention'],[m.q,'q','QSA sparse attention'],[m.d,'d','Gated DeltaNet']].filter(k=>k[0]).map(([c,t,l])=>`<span><i class="${t}"></i>${c}× ${l}</span>`).join('');
+    const base=N*L,mem=(m.f+m.q)*L+m.d*1024,cmp=m.f*L+m.q*Math.min(L,2048)+m.d*1024,pm=mem/base*100,pc=cmp/base*100;
+    $('bMem').style.width=pm+'%';$('vMem').textContent=pct(pm);$('bCmp').style.width=Math.max(pc,.4)+'%';$('vCmp').textContent=pct(pc);
+    $('ctxV').textContent=CXL[S.ctx]+' tokens';$('ctx').value=S.ctx;};
+  const OCT=[['Kolibri-1','78B',78,'GQA + sliding window attention (SWA); Germany',[1]],['Ling 3.1 Flash','560B',560,'Kimi Delta Attention + DeepSeek-style gated MLA',[2,3]],['Muse Spark Open','816B',816,'GQA + SWA, LatentMoE; Meta',[1]],['Nemotron 3.5 Super VL','120B-A12B',120,'Mamba-2 layers with only 8 attention layers, LatentMoE',[3]],['Dory1.0','4B',4,'looped transformer',[4]],['Reflection Beam','501B',501,'GQA + SWA',[1]],['Recursive Flint','40B-A2.5B',40,'standard MoE, GQA + SWA',[1]],['MiniMax M3.1-Flash','428B',428,'MiniMax Sparse Attention',[2]],['LFM3','1.7B',1.7,'short convolutions + attention',[3]],['Mistral Large 4','1T',1000,'MLA + sparse attention',[2]]];
+  $('oct').innerHTML=OCT.map(o=>`<div class="o"><div><b>${o[0]} · ${o[1]}</b><small>${o[3]}</small></div><div class="t"><i style="width:${Math.log10(o[2])/3*100}%"></i></div></div>`).join('');
+  const uo=seg($('octSeg'),['All','GQA + sliding window','MLA or sparse','Recurrent and convolutional','Looping'],'oct',()=>R.oct());
+  R.oct=()=>{uo();document.querySelectorAll('#oct .o').forEach((r,i)=>r.classList.toggle('dim',S.oct>0&&!OCT[i][4].includes(S.oct)));};
+}catch(e){console.error(e)}
+
+/* Qwen4 */
+try{
+  const CF=[
+    {n:'Qwen3.8-27B (dense)',ram:20.2,parts:[[20.2,'weights and cache','']],ssd:0,tok:11.5,tt:'11.5 tok/s',note:'Dense model: every token passes through all the weights.'},
+    {n:'Qwen4-35B-A3B',ram:32.5,parts:[[20.5,'core and cache',''],[12,'n-gram table','x']],ssd:0,tok:55,tt:'≈\u00a055 tok/s',note:'Loading takes 32.0 GiB vs. 20.4 GiB for Qwen3.6-35B-A3B. The roughly 12 GiB difference goes mostly to the n-gram table; the split in the bar is approximate.'},
+    {n:'Qwen4, lazy mode',ram:10.9,parts:[[10.9,'core and cache','']],ssd:1,tok:52.5,tt:'≈\u00a052–53 tok/s',note:'The --lazy-mode on switch keeps the table on the SSD. Token generation is about 5% slower with a 512-token prompt and 3.5% slower with a 4,096-token prompt (256 generated tokens, median of 6 warm runs). The speed in the chart is an estimate from those percentages.'}];
+  const up=seg($('cfSeg'),CF.map(c=>c.n),'cfg',()=>R.q4());
+  $('spd').innerHTML=CF.map(c=>`<div class="r"><span>${c.n}</span><div class="t"><i class="${c.ssd?'g':(c.tok>50?'x':'')}" style="width:${c.tok/60*100}%"></i></div><b>${c.tt}</b></div>`).join('');
+  R.q4=()=>{up();const c=CF[S.cfg];
+    $('ram').innerHTML=c.parts.map(([v,l,k])=>`<i class="${k}" style="width:${v/40*100}%" title="${l}">${l}</i>`).join('');
+    $('peak').textContent=nf(c.ram)+' GiB';
+    $('ssd').innerHTML=c.ssd?'<i>n-gram table, 20B parameters</i>':'The table is in memory; the SSD just holds the model files.';
+    $('cfNote').textContent=c.note;
+    document.querySelectorAll('#spd .r').forEach((r,i)=>r.classList.toggle('sel',i===S.cfg));};
+}catch(e){console.error(e)}
+
+/* pre-training: loss and perplexity */
+try{
+  const svg=$('curve'),X=q=>48+q*332,Yv=v=>182-v/4.7*160;
+  mk('line',{x1:48,x2:380,y1:182,y2:182,class:'ax'},svg);mk('line',{x1:48,x2:48,y1:16,y2:182,class:'ax'},svg);
+  [[.01,'1%'],[.5,'50%'],[1,'100%']].forEach(([q,l])=>mk('text',{x:X(q),y:202,'text-anchor':'middle'},svg).textContent=l);
+  [0,2,4].forEach(v=>mk('text',{x:40,y:Yv(v)+4,'text-anchor':'end'},svg).textContent=v);
+  mk('text',{x:58,y:22},svg).textContent='loss';
+  let d='';for(let k=1;k<=100;k++){const q=k/100;d+=(k>1?'L':'M')+X(q).toFixed(1)+' '+Yv(-Math.log(q)).toFixed(1);}
+  mk('path',{d,class:'cv'},svg);
+  const gx=mk('line',{class:'gd'},svg),gy=mk('line',{class:'gd'},svg),pt=mk('circle',{r:7,class:'pt'},svg);
+  $('pp').addEventListener('input',e=>{S.p=+e.target.value;R.pre();});
+  R.pre=()=>{const q=S.p/100,l=-Math.log(q),x=X(q),y=Yv(l);$('pp').value=S.p;
+    $('ppV').textContent=S.p+'%';$('lossV').textContent=nf(l,2);$('pplV').textContent=nf(1/q,1);
+    pt.setAttribute('cx',x);pt.setAttribute('cy',y);
+    gx.setAttribute('x1',x);gx.setAttribute('x2',x);gx.setAttribute('y1',y);gx.setAttribute('y2',182);
+    gy.setAttribute('x1',48);gy.setAttribute('x2',x);gy.setAttribute('y1',y);gy.setAttribute('y2',y);};
+}catch(e){console.error(e)}
+
+/* open-weight gap */
+try{
+  const LAG=[['Llama 3.1 405B',71],['DeepSeek-R1',130],['Kimi K3',95],['Amazon Ergo',175],['Kimi K3.1 Pro at release',64]];
+  $('lagRows').innerHTML='<div class="r axr" style="color:var(--grey);font-size:13px"><span></span><div style="display:flex;justify-content:space-between"><span>0</span><span>2 mo.</span><span>4 mo.</span><span>6 mo.</span></div><span></span></div>'
+    +LAG.map(([n,v])=>`<div class="r"><span>${n}</span><div class="t"><i style="width:${v/180*100}%"></i></div><b>${v} days</b></div>`).join('')
+    +'<div class="r sel"><span>Kimi K3.1 Pro on the chosen day</span><div class="t"><i class="x" id="lagLive"></i></div><b id="lagLiveV"></b></div>';
+  const DJ=[[0,'Nov 4: release'],[29,'Dec 3'],[42,'Dec 16']];
+  $('daySeg').innerHTML=DJ.map(([d,l])=>`<button type="button" data-d="${d}">${l}</button>`).join('');
+  $('daySeg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.day=+b.dataset.d;R.lag();});
+  $('day').addEventListener('input',e=>{S.day=+e.target.value;R.lag();});
+  R.lag=()=>{const dt=new Date(2026,10,4+S.day),v=64+S.day;$('day').value=S.day;
+    $('dayV').textContent=dt.toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});$('lagBig').textContent=v;
+    $('lagLive').style.width=v/180*100+'%';$('lagLiveV').textContent=v+' days';
+    $('daySeg').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.d===S.day)));};
+}catch(e){console.error(e)}
+
+/* flow of ideas */
+try{
+  const svg=$('flow'),RG={USA:[78,70],China:[322,70],Europe:[200,214]};
+  const defs=mk('defs',{},svg),mr=mk('marker',{id:'ah2',viewBox:'0 0 10 10',refX:'7',refY:'5',markerWidth:'5',markerHeight:'5',orient:'auto-start-reverse'},defs);
+  mk('path',{d:'M0 0L10 5L0 10z',class:'ah2'},mr);
+  const arr=mk('g',{},svg),C={},T={};
+  for(const k in RG){const [x,y]=RG[k];C[k]=mk('circle',{cx:x,cy:y,r:42},svg);T[k]=mk('text',{x,y:y+5,'text-anchor':'middle'},svg);T[k].textContent=k;}
+  const ID=[
+    {k:'Transformer',f:'USA',to:['China','Europe'],t:'Google, 2017. The foundation of every LLM today. Raschka asks whether it would count as an “algorithmic secret” now.'},
+    {k:'GQA',f:'USA',to:['Europe'],t:'Grouped-query attention from Google. Adopted by Mistral 7B, among others.'},
+    {k:'RoPE',f:'China',to:['USA','Europe'],t:'Rotary position embeddings from the RoFormer paper. Used by US models and by Mistral 7B.'},
+    {k:'GRPO',f:'China',to:['USA'],t:'A reinforcement learning method from DeepSeekMath, made famous by DeepSeek-R1. US models adopted it too.'},
+    {k:'MLA',f:'China',to:['USA','Europe'],t:'Multi-head latent attention from DeepSeek-V2. AMD used it in Instella-MoE, and in October Mistral Large 4 brought it to Europe.'},
+    {k:'RMSNorm',f:'Europe',to:['USA'],t:'Zhang and Sennrich, 2019, Edinburgh and Zurich. Used by the original LLaMA.'},
+    {k:'DeltaNet',f:'Europe',to:['China'],t:'Schlag, Irie and Schmidhuber, IDSIA, 2021. Gated DeltaNet (Yang et al.) added the decay gate from Mamba-2. Qwen3-Next uses it in 36 of 48 layers, Qwen4 in 30 of 40.'}];
+  const up=seg($('idSeg'),ID.map(i=>i.k),'idea',()=>R.idea());
+  R.idea=()=>{up();const it=ID[S.idea];arr.innerHTML='';
+    for(const k in C){C[k].setAttribute('class',k===it.f?'src':(it.to.includes(k)?'dst':''));T[k].setAttribute('class',k===it.f?'src':'');}
+    it.to.forEach(t=>{const [x1,y1]=RG[it.f],[x2,y2]=RG[t],dx=x2-x1,dy=y2-y1,len=Math.hypot(dx,dy),ux=dx/len,uy=dy/len;
+      const sx=x1+ux*46,sy=y1+uy*46,ex=x2-ux*52,ey=y2-uy*52,mx=(sx+ex)/2-uy*24,my=(sy+ey)/2+ux*24;
+      mk('path',{d:`M${sx} ${sy} Q${mx} ${my} ${ex} ${ey}`,class:'fa','marker-end':'url(#ah2)'},arr);});
+    $('idT').innerHTML=`<b>${it.k}</b><br>${it.f} → ${it.to.join(', ')}<br><br>${it.t}`;};
+}catch(e){console.error(e)}
+
+/* harness */
+try{
+  const SC=[
+    {n:"AA's measurement",k:46.55,d:40.64,note:'Intelligence Index v5.0.2. Kimi K3.1 Pro: $3.68 and 72k output tokens per task. DeepSeek V4.1 Flash: $0.86 and 208k tokens.'},
+    {n:"DeepSeek's own TB scores",k:46.55,d:43.85,note:"Swaps in the Terminal-Bench results DeepSeek measured itself; TB-Science carries a 15% weight in the index, TB 4.1 10%. Not an upper bound, since the harness may have affected other benchmarks too. For comparison, FrontierCode-AA 2.0: 28.40% in AA's harness, 29.49% in DeepSeek's."},
+    {n:'Upper bound',k:46.55,d:46.8,note:'If every context-limit failure were solved, TB-Science would land around 71% and DeepSeek at about 46.8 points. Raschka treats this as an upper bound, not a realistic result.'},
+    {n:'Coding Agent Index',k:48.64,d:48.99,ex:[['Claude Fable 5.2',58.47],['GPT-6.3 Astra',55.29]],note:'Coding Agent Index v2.1, each model in its native harness; both round to 49. DeepSeek leads on SWE-Atlas-QnA-AA (63% vs. 57%) and FrontierCode-AA 2.0 (29% vs. 22%), Kimi on Terminal-Bench 4.1 (67% vs. 54%). Cost per task: $0.43 vs. $2.94. The index excludes TB-Science, where DeepSeek ran out of context most often.'}];
+  const up=seg($('scSeg'),SC.map(s=>s.n),'scen',()=>R.sc());
+  const row=(n,v,c)=>`<div class="r"><span>${n}</span><div class="t"><i class="${c}" style="width:${v/60*100}%"></i></div><b>${nf(v,2)}</b></div>`;
+  R.sc=()=>{up();const s=SC[S.scen],g=s.k-s.d;
+    $('scRows').innerHTML=row('Kimi K3.1 Pro',s.k,'')+row('DeepSeek V4.1 Flash',s.d,'x')+(s.ex||[]).map(([n,v])=>row(n,v,'g')).join('');
+    $('scV').textContent=g>0?`Kimi leads by ${nf(g,2)} points`:`DeepSeek leads by ${nf(-g,2)} points`;
+    $('gapNum').textContent=(g>0?'+':'−')+nf(Math.abs(g),2);$('scNote').textContent=s.note;};
+}catch(e){console.error(e)}
+
+/* quiz */
+try{
+  const QZ=[
+    {q:'Inkling 2 Mini runs layers 7–18 three times. How many layer applications does it do per token?',o:['24','36','48','72'],a:2,e:'6 layers before the loop, 3 × 12 inside it and 6 after it make 48.'},
+    {q:'Compared with a model that has the same number of extra layers, what does looping save?',o:['Compute per token','Distinct weights in memory','Generation time'],a:1,e:'Compute per token is the same, but the loop reuses the same weights, so fewer of them sit in memory.'},
+    {q:'Why is Gated DeltaNet mixed with full or sparse attention?',o:['A compressed state is bad at recalling exact positions in the history',"DeltaNet can't be trained on GPUs",'Full attention saves memory'],a:0,e:'A fixed-size state saves memory but loses detail. A few full or sparse attention layers fill that in.'},
+    {q:'What does lazy mode do in Qwen4?',o:['Keeps the n-gram table on the SSD','Turns off half the experts','Cuts the context to 512 tokens'],a:0,e:'Peak RAM drops from 32.5 to 10.9 GiB, and generation slows by only 3.5 to 5%.'},
+    {q:"Why did Kimi's lead over DeepSeek shrink from 5.91 to 2.70 points?",o:['DeepSeek released a new architecture','The index used Terminal-Bench scores DeepSeek measured in its own harness','AA changed the weights of every benchmark'],a:1,e:"AA's harness does no context compaction, and DeepSeek often hit the 1M-token limit in it."}];
+  $('quiz').innerHTML=QZ.map((z,i)=>`<fieldset class="qz" data-i="${i}"><legend>${z.q}</legend><div class="opts">${z.o.map((o,j)=>`<button type="button" data-j="${j}">${o}</button>`).join('')}</div><p class="ex" hidden></p></fieldset>`).join('');
+  $('quiz').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const i=+b.closest('fieldset').dataset.i;if(S.q[i]!=null)return;S.q[i]=+b.dataset.j;R.quiz();});
+  $('qReset').addEventListener('click',()=>{S.q={};R.quiz();});
+  R.quiz=()=>{let sc=0;
+    document.querySelectorAll('#quiz fieldset').forEach((f,i)=>{const z=QZ[i],a=S.q[i],done=a!=null,ex=f.querySelector('.ex');
+      if(done&&a===z.a)sc++;
+      f.querySelectorAll('button').forEach((b,j)=>{b.disabled=done;b.classList.toggle('ok',done&&j===z.a);b.classList.toggle('bad',done&&j===a&&a!==z.a);});
+      ex.hidden=!done;ex.textContent=done?(a===z.a?'Correct. ':'Not quite. ')+z.e:'';});
+    $('qScore').textContent=`${sc}/${QZ.length}`;};
+}catch(e){console.error(e)}
+
+const start=d=>{if(d&&typeof d==='object')Object.assign(S,d);for(const k in R){try{R[k]()}catch(e){console.error(e)}}};
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>S);
+hot?.ready?hot.ready(start):start(hot?.data??{});
+}
+</script>
+</body>
+</html>
